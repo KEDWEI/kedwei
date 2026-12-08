@@ -1,0 +1,623 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>京记忆</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="京记忆">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='112' fill='%23FFFFFF'/%3E%3Cpath d='M 160 256 C 160 160, 280 160, 280 256 C 280 352, 160 352, 160 256' fill='none' stroke='%23FF9F43' stroke-width='36' stroke-linecap='round'/%3E%3Cpath d='M 256 160 C 380 160, 380 352, 256 352 C 200 352, 200 256, 280 256 C 380 256, 380 410, 280 410' fill='none' stroke='%23FECA57' stroke-width='36' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #FFFBF0; --card-bg: #FFFFFF; --text: #333333; --text-light: #888888;
+    --primary: #FF9F43; --again: #FF6B6B; --hard: #FECA57; --good: #1DD1A1; --perfect: #8E44AD;
+    --nav-bg: rgba(255, 255, 255, 0.95);
+  }
+  [data-theme="🐱"] { --bg: #FFFBF0; --primary: #FF9F43; } 
+  [data-theme="🐶"] { --bg: #F4EFEA; --primary: #8B5A2B; } 
+  [data-theme="🦒"] { --bg: #FFF8DC; --primary: #DAA520; } 
+  [data-theme="🦁"] { --bg: #FFEDD2; --primary: #FF7F50; } 
+  [data-theme="🐼"] { --bg: #F5F5F5; --primary: #555555; } 
+  [data-theme="🐰"] { --bg: #FFF0F5; --primary: #FF69B4; } 
+
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;}
+  body { margin: 0; background: var(--bg); color: var(--text); transition: background 0.3s; }
+  #splash { position: fixed; inset:0; background:#FFF4D2; display:flex; flex-direction:column; justify-content:center; align-items:center; z-index:9999; transition: opacity 0.5s; }
+  #splash h1 { font-size: 36px; color: #FF9F43; letter-spacing: 8px; margin-top:20px; font-weight: 900;}
+  #app { display: none; padding-bottom: 70px; min-height: 100vh; }
+  .page { display: none; padding: 20px; animation: fadeIn 0.3s; }
+  .page.active { display: block; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+  #bgDecor { position: fixed; bottom: 60px; right: -20px; font-size: 120px; opacity: 0.15; z-index: -1; pointer-events: none; transform: rotate(-10deg); transition: 0.3s; }
+
+  /* 底部导航 */
+  .bottom-nav { position: fixed; bottom: 0; left: 0; width: 100%; height: 65px; background: var(--nav-bg); backdrop-filter: blur(10px); display: flex; box-shadow: 0 -2px 10px rgba(0,0,0,0.03); z-index: 100; }
+  .nav-item { flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; color: var(--text-light); font-size: 12px; font-weight: 600; cursor: pointer;}
+  .nav-item.active { color: var(--primary); }
+  .nav-item span { font-size: 22px; margin-bottom: 2px; }
+
+  /* 通用组件 */
+  .card-box { background: var(--card-bg); border-radius: 20px; padding: 20px; margin-bottom: 15px; box-shadow: 0 4px 15px rgba(0,0,0,0.03); }
+  .title { font-size: 16px; font-weight: bold; margin-bottom: 15px; color: #444; }
+  select, input[type="text"], input[type="number"], textarea { width: 100%; padding: 12px; border-radius: 12px; border: 1px solid #eee; background: #fafafa; font-size: 15px; margin-bottom: 12px; outline: none; font-family: inherit; }
+  select:focus, input:focus, textarea:focus { border-color: var(--primary); background: #fff; }
+  button { padding: 14px; border-radius: 12px; font-size: 15px; font-weight: bold; border: none; cursor: pointer; width: 100%; margin-bottom: 10px; background: #f0f0f0; color: #333; transition: 0.1s; }
+  button:active { transform: scale(0.98); }
+  .btn-primary { background: var(--primary); color: #fff; box-shadow: 0 4px 15px rgba(0,0,0,0.1); }
+  .btn-danger { background: #ffebee; color: #d32f2f; }
+
+  /* 首页数据面板 (可点击) */
+  .stats-row { display: flex; justify-content: space-between; margin-bottom: 20px; gap: 12px; }
+  .stat-box { flex: 1; background: var(--card-bg); border-radius: 18px; padding: 15px 5px; text-align: center; box-shadow: 0 4px 15px rgba(0,0,0,0.03); cursor: pointer; transition: 0.2s; }
+  .stat-box:active { transform: scale(0.95); }
+  .stat-box .num { font-size: 26px; font-weight: 800; color: var(--text); margin-bottom: 4px; }
+  .stat-box .label { font-size: 12px; color: var(--text-light); font-weight: 500;}
+
+  /* 学习区 */
+  .study-area { background: var(--card-bg); border-radius: 24px; padding: 20px; min-height: 350px; display: flex; flex-direction: column; box-shadow: 0 6px 20px rgba(0,0,0,0.04); }
+  .question-box { flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; padding: 20px 0;}
+  .q-tag { font-size: 12px; background: var(--bg); color: var(--primary); padding: 6px 14px; border-radius: 20px; margin-bottom: 15px; display: none; font-weight: bold;}
+  .q-text { font-size: 22px; font-weight: 700; color: #222;}
+  .a-text { font-size: 18px; color: #555; margin-top: 25px; padding-top: 25px; border-top: 2px dashed #eee; width: 100%; display: none; }
+  
+  /* 评级按钮改为2x2网格 */
+  .btn-group { display: none; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+  .btn-group button { padding: 14px 0; border-radius: 12px; font-size: 14px; color: #fff; margin: 0; }
+  .btn-again { background: var(--again); }
+  .btn-hard { background: var(--hard); }
+  .btn-good { background: var(--good); }
+  .btn-perfect { background: var(--perfect); }
+
+  .empty-state { text-align: center; color: var(--text-light); padding: 60px 0; font-size: 18px; font-weight: bold; line-height: 1.8; }
+
+  /* 整理页 */
+  .card-list { max-height: 400px; overflow-y: auto; padding-right: 5px; }
+  .list-item { background: #fafafa; border-radius: 12px; padding: 12px; margin-bottom: 10px; border-left: 4px solid var(--primary); position: relative; }
+  .list-item .front { font-weight: bold; font-size: 15px; margin-bottom: 5px; }
+  .list-item .back { font-size: 14px; color: #666; }
+  .list-item .cat { font-size: 11px; color: #999; margin-top: 5px; display: inline-block; }
+  .del-btn { position: absolute; right: 10px; top: 10px; background: #ffebee; color: #d32f2f; border: none; padding: 4px 8px; border-radius: 6px; font-size: 12px; width: auto; margin: 0; }
+
+  /* 设置页 */
+  .setting-item { display: flex; justify-content: space-between; align-items: center; padding: 12px 0; border-bottom: 1px solid #f9f9f9; }
+  .setting-item label { font-size: 15px; color: #555; font-weight: 500;}
+  .setting-item input[type="number"] { width: 70px; margin: 0; text-align: center; padding: 8px; }
+  .theme-btns { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 10px; }
+  .theme-btn { width: 46px; height: 46px; border-radius: 50%; font-size: 24px; display: flex; justify-content: center; align-items: center; cursor: pointer; background: #f5f5f5; }
+  .theme-btn.active { border: 2px solid var(--primary); background: var(--bg); transform: scale(1.1); }
+
+  /* 弹窗 (Modal) 样式 */
+  .modal-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.4); z-index: 1000; display: none; justify-content: center; align-items: flex-end; }
+  .modal-overlay.active { display: flex; }
+  .modal-content { background: #fff; width: 100%; max-height: 75vh; border-radius: 24px 24px 0 0; padding: 20px; display: flex; flex-direction: column; animation: slideUp 0.3s; }
+  @keyframes slideUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
+  .modal-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #eee; padding-bottom: 15px; margin-bottom: 15px; }
+  .modal-title { font-size: 18px; font-weight: bold; color: #222; }
+  .close-btn { background: #f0f0f0; border: none; width: 32px; height: 32px; border-radius: 50%; font-size: 18px; display: flex; justify-content: center; align-items: center; padding: 0; margin: 0; color: #666; }
+  .modal-body { overflow-y: auto; flex: 1; }
+  .modal-card { background: #fafafa; border-radius: 10px; padding: 12px; margin-bottom: 10px; border-left: 3px solid var(--primary); }
+  .modal-card .m-q { font-weight: bold; font-size: 15px; margin-bottom: 4px; }
+  .modal-card .m-a { font-size: 14px; color: #666; margin-bottom: 4px; }
+  .modal-card .m-cat { font-size: 11px; color: #999; }
+</style>
+</head>
+<body data-theme="🐱">
+
+<div id="splash">
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="120" height="120">
+    <rect width="512" height="512" rx="112" fill="#FFFFFF"/>
+    <path d="M 160 256 C 160 160, 280 160, 280 256 C 280 352, 160 352, 160 256" fill="none" stroke="#FF9F43" stroke-width="36" stroke-linecap="round"/>
+    <path d="M 256 160 C 380 160, 380 352, 256 352 C 200 352, 200 256, 280 256 C 380 256, 380 410, 280 410" fill="none" stroke="#FECA57" stroke-width="36" stroke-linecap="round" stroke-linejoin="round"/>
+  </svg>
+  <h1>阿京软件</h1>
+</div>
+
+<div id="bgDecor">🐱</div>
+
+<div id="app">
+  <!-- 首页 -->
+  <div id="page-home" class="page active">
+    <div class="stats-row">
+      <div class="stat-box" onclick="showStatDetails('days')">
+        <div class="num" id="statDays">0</div><div class="label">已学天数</div>
+      </div>
+      <div class="stat-box" onclick="showStatDetails('new')">
+        <div class="num" id="statNew">0</div><div class="label">待学习</div>
+      </div>
+      <div class="stat-box" onclick="showStatDetails('review')">
+        <div class="num" id="statReview">0</div><div class="label">待复习</div>
+      </div>
+    </div>
+    <div class="study-area">
+      <select id="filterCategory" class="filter-select" onchange="renderStudyCard()" style="margin-bottom: 15px; font-weight: bold; color: var(--primary);">
+        <option value="全部">全部类别</option>
+      </select>
+      <div id="studyContent" style="display:flex; flex-direction:column; flex:1;">
+        <div class="question-box">
+          <div class="q-tag" id="qTag">类别</div>
+          <div class="q-text" id="qText">准备开始</div>
+          <div class="a-text" id="aText">答案</div>
+        </div>
+        <button class="btn-primary" id="showBtn" onclick="showAnswer()">显示答案</button>
+        <div class="btn-group" id="ratingBtns">
+          <button class="btn-again" onclick="rate(0)">完全忘了</button>
+          <button class="btn-hard" onclick="rate(1)">马马虎虎</button>
+          <button class="btn-good" onclick="rate(2)">完美记住</button>
+          <button class="btn-perfect" onclick="rate(3)">已印入脑海</button>
+        </div>
+      </div>
+      <div id="emptyContent" class="empty-state" style="display:none;"></div>
+    </div>
+  </div>
+
+  <!-- 整理页 -->
+  <div id="page-organize" class="page">
+    <div class="card-box">
+      <div class="title">➕ 新建卡片</div>
+      <select id="addCategorySelect"><option value="未分类">未分类</option></select>
+      <input type="text" id="addFront" placeholder="正面（问题 / 单词）">
+      <input type="text" id="addBack" placeholder="背面（答案 / 解释）">
+      <button class="btn-primary" onclick="addSingleCard()">保存卡片</button>
+    </div>
+    <div class="card-box">
+      <div class="title">📚 我的卡片库</div>
+      <select id="listFilter" onchange="renderCardList()" style="margin-bottom: 15px;"><option value="全部">查看全部</option></select>
+      <div class="card-list" id="cardListContainer"></div>
+    </div>
+  </div>
+
+  <!-- 设置页 -->
+  <div id="page-settings" class="page">
+    <div class="card-box">
+      <div class="title">🎨 个性化背景</div>
+      <div class="theme-btns">
+        <div class="theme-btn active" onclick="setTheme('🐱')">🐱</div>
+        <div class="theme-btn" onclick="setTheme('🐶')">🐶</div>
+        <div class="theme-btn" onclick="setTheme('🦒')">🦒</div>
+        <div class="theme-btn" onclick="setTheme('🦁')">🦁</div>
+        <div class="theme-btn" onclick="setTheme('🐼')">🐼</div>
+        <div class="theme-btn" onclick="setTheme('🐰')">🐰</div>
+      </div>
+    </div>
+    <div class="card-box">
+      <div class="title">📚 分类与配额</div>
+      <div style="display:flex; gap:10px; margin-bottom:15px;">
+        <input type="text" id="newCategory" placeholder="输入新类别" style="margin:0;">
+        <button class="btn-primary" style="width:70px; margin:0; padding:0;" onclick="addCategory()">添加</button>
+      </div>
+      <p style="font-size:12px; color:#888; margin-bottom:10px;">每个类别独立设置每日上限：</p>
+      <div id="limitsContainer"></div>
+    </div>
+    <div class="card-box">
+      <div class="title">💾 数据安全</div>
+      <button onclick="exportData()">⬇️ 导出备份 (防丢失)</button>
+      <button onclick="document.getElementById('importFile').click()">⬆️ 导入备份 (恢复数据)</button>
+      <input type="file" id="importFile" accept=".json" style="display:none" onchange="importData(this)">
+    </div>
+  </div>
+
+  <div class="bottom-nav">
+    <div class="nav-item active" onclick="switchPage('home', this)"><span>🏠</span>首页</div>
+    <div class="nav-item" onclick="switchPage('organize', this)"><span>🗂️</span>整理</div>
+    <div class="nav-item" onclick="switchPage('settings', this)"><span>⚙️</span>设置</div>
+  </div>
+</div>
+
+<!-- 统计详情弹窗 -->
+<div class="modal-overlay" id="statModal">
+  <div class="modal-content">
+    <div class="modal-header">
+      <div class="modal-title" id="modalTitle">详情</div>
+      <button class="close-btn" onclick="document.getElementById('statModal').classList.remove('active')">×</button>
+    </div>
+    <div class="modal-body" id="modalBody"></div>
+  </div>
+</div>
+
+<script>
+window.onerror = function(msg) { alert("出错了：\n" + msg); };
+
+const DATA_KEY = 'JingJiYi_Data_V4'; // 再次升级版本
+let appData = {
+  settings: { theme: '🐱', categories: ['未分类'], limits: { '未分类': { newLimit: 20, reviewLimit: 100 } } },
+  stats: { checkInDates: [] },
+  cards: []
+};
+
+// 获取当前精确到分钟的时间 (用于1分钟后复习)
+function getNowStr() {
+  const d = new Date();
+  const pad = (n) => String(n).padStart(2, '0');
+  return d.getFullYear() + '-' + pad(d.getMonth()+1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+}
+// 获取今日日期 (用于统计和显示)
+function getTodayDate() {
+  return getNowStr().split(' ')[0];
+}
+
+function loadData() {
+  const saved = localStorage.getItem(DATA_KEY);
+  if (saved) {
+    try { 
+      appData = JSON.parse(saved);
+      if(!appData.settings.limits) appData.settings.limits = {};
+      appData.settings.categories.forEach(c => {
+        if(!appData.settings.limits[c]) appData.settings.limits[c] = { newLimit: 20, reviewLimit: 100 };
+      });
+    } catch(e) {}
+  }
+  setTheme(appData.settings.theme);
+  refreshAllUI();
+}
+
+function saveData() { localStorage.setItem(DATA_KEY, JSON.stringify(appData)); }
+
+function refreshAllUI() {
+  updateStats();
+  updateCategoryDropdowns();
+  renderLimitsUI();
+  renderCardList();
+  renderStudyCard();
+}
+
+function switchPage(pageId, element) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  document.getElementById('page-' + pageId).classList.add('active');
+  if(element) element.classList.add('active');
+  
+  if(pageId === 'home') renderStudyCard();
+  if(pageId === 'organize') renderCardList();
+}
+
+function setTheme(emoji) {
+  appData.settings.theme = emoji;
+  document.body.setAttribute('data-theme', emoji);
+  document.getElementById('bgDecor').textContent = emoji;
+  document.querySelectorAll('.theme-btn').forEach(btn => {
+    btn.classList.toggle('active', btn.textContent === emoji);
+  });
+  saveData();
+}
+
+// --- 类别与配额 ---
+function updateCategoryDropdowns() {
+  const cats = appData.settings.categories;
+  const html = cats.map(c => `<option value="${c}">${c}</option>`).join('');
+  
+  const sf = document.getElementById('filterCategory');
+  const vf = sf.value; sf.innerHTML = '<option value="全部">全部类别</option>' + html;
+  if(cats.includes(vf)) sf.value = vf;
+
+  const sl = document.getElementById('listFilter');
+  const vl = sl.value; sl.innerHTML = '<option value="全部">查看全部</option>' + html;
+  if(cats.includes(vl)) sl.value = vl;
+
+  document.getElementById('addCategorySelect').innerHTML = html;
+}
+
+function renderLimitsUI() {
+  let html = '';
+  appData.settings.categories.forEach(cat => {
+    const lim = appData.settings.limits[cat];
+    html += `
+      <div style="background:#fafafa; padding:10px; border-radius:10px; margin-bottom:10px; border:1px solid #eee;">
+        <div style="font-weight:bold; margin-bottom:8px; color:var(--primary);">${cat}</div>
+        <div class="setting-item" style="padding:5px 0; border:none;">
+          <label>每天新学</label>
+          <input type="number" value="${lim.newLimit}" onchange="updateLimit('${cat}', 'newLimit', this.value)">
+        </div>
+        <div class="setting-item" style="padding:5px 0; border:none;">
+          <label>每天复习</label>
+          <input type="number" value="${lim.reviewLimit}" onchange="updateLimit('${cat}', 'reviewLimit', this.value)">
+        </div>
+      </div>`;
+  });
+  document.getElementById('limitsContainer').innerHTML = html;
+}
+
+function updateLimit(cat, field, val) {
+  appData.settings.limits[cat][field] = parseInt(val) || 0;
+  saveData();
+  renderStudyCard(); 
+}
+
+function addCategory() {
+  const input = document.getElementById('newCategory');
+  const val = input.value.trim();
+  if (!val) return;
+  if (!appData.settings.categories.includes(val)) {
+    appData.settings.categories.push(val);
+    appData.settings.limits[val] = { newLimit: 10, reviewLimit: 50 };
+    saveData(); refreshAllUI(); alert('分类已添加！');
+  }
+  input.value = '';
+}
+
+// --- 整理页 ---
+function addSingleCard() {
+  const cat = document.getElementById('addCategorySelect').value;
+  const front = document.getElementById('addFront').value.trim();
+  const back = document.getElementById('addBack').value.trim();
+  if(!front || !back) return alert('正面和背面都要填哦');
+
+  appData.cards.push({
+    id: Date.now() + Math.random().toString(36).substr(2, 5),
+    category: cat, front, back, 
+    isNew: true, 
+    due: getNowStr(), 
+    createdAt: getTodayDate(), // 记录创建时间
+    reps: 0, interval: 0, ease: 2.5
+  });
+  saveData();
+  document.getElementById('addFront').value = '';
+  document.getElementById('addBack').value = '';
+  alert('卡片已存入库中！多的会往后排。');
+  renderCardList(); updateStats();
+}
+
+function renderCardList() {
+  const filter = document.getElementById('listFilter').value;
+  const list = document.getElementById('cardListContainer');
+  let displayCards = [...appData.cards].reverse(); 
+  if (filter !== '全部') displayCards = displayCards.filter(c => c.category === filter);
+
+  if (displayCards.length === 0) {
+    list.innerHTML = '<div style="text-align:center; color:#999; padding:20px;">这里空空如也</div>';
+    return;
+  }
+  list.innerHTML = displayCards.map(c => `
+    <div class="list-item">
+      <button class="del-btn" onclick="deleteCard('${c.id}')">删除</button>
+      <div class="front">${c.front}</div>
+      <div class="back">${c.back}</div>
+      <div class="cat">🏷️ ${c.category}</div>
+    </div>
+  `).join('');
+}
+
+function deleteCard(id) {
+  if(!confirm('确定要删除这张卡片吗？')) return;
+  appData.cards = appData.cards.filter(c => c.id !== id);
+  saveData(); renderCardList(); updateStats();
+}
+
+// --- 学习与任务分配 ---
+function updateStats() {
+  const nowStr = getNowStr();
+  const today = getTodayDate();
+  document.getElementById('statDays').textContent = appData.stats.checkInDates.length;
+  
+  let newC = 0, revC = 0;
+  appData.settings.categories.forEach(cat => {
+    const lim = appData.settings.limits[cat];
+    const catNew = appData.cards.filter(c => c.isNew && c.category === cat).length;
+    const catRev = appData.cards.filter(c => !c.isNew && c.due <= nowStr && c.category === cat).length;
+    
+    // 这里统计“需要学习”的量，如果库里新卡多于限额，就显示限额；如果少于，就显示实际数
+    newC += Math.min(catNew, lim.newLimit);
+    revC += Math.min(catRev, lim.reviewLimit);
+  });
+  document.getElementById('statNew').textContent = newC;
+  document.getElementById('statReview').textContent = revC;
+}
+
+let currentCard = null;
+
+function getDueCards() {
+  const nowStr = getNowStr();
+  let finalDue = [];
+  
+  appData.settings.categories.forEach(cat => {
+    const lim = appData.settings.limits[cat];
+    // 关键逻辑：新卡按照限额取，多出来的（isNew=true）会自动留到下一次或明天
+    let catNew = appData.cards.filter(c => c.isNew && c.category === cat).slice(0, lim.newLimit);
+    let catRev = appData.cards.filter(c => !c.isNew && c.due <= nowStr && c.category === cat).slice(0, lim.reviewLimit);
+    
+    finalDue = finalDue.concat(catRev, catNew);
+  });
+  return finalDue;
+}
+
+function renderStudyCard() {
+  updateStats();
+  const filter = document.getElementById('filterCategory').value;
+  let due = getDueCards();
+  if (filter !== '全部') due = due.filter(c => c.category === filter);
+
+  const $studyContent = document.getElementById('studyContent');
+  const $empty = document.getElementById('emptyContent');
+
+  if (due.length === 0) {
+    $studyContent.style.display = 'none';
+    $empty.style.display = 'block';
+    $empty.innerHTML = '🎉 太棒了！今天的任务已全部完成<br><span style="font-size:13px; margin-top:10px; color:#aaa;">明天0点会自动刷新哦~</span>';
+    checkIn();
+    return;
+  }
+
+  $studyContent.style.display = 'flex';
+  $empty.style.display = 'none';
+  
+  currentCard = due[0];
+  document.getElementById('qTag').textContent = currentCard.category;
+  document.getElementById('qTag').style.display = 'inline-block';
+  document.getElementById('qText').textContent = currentCard.front;
+  document.getElementById('aText').textContent = currentCard.back;
+  
+  document.getElementById('aText').style.display = 'none';
+  document.getElementById('showBtn').style.display = 'block';
+  document.getElementById('ratingBtns').style.display = 'none';
+}
+
+function showAnswer() {
+  document.getElementById('aText').style.display = 'block';
+  document.getElementById('showBtn').style.display = 'none';
+  document.getElementById('ratingBtns').style.display = 'grid'; // 网格布局
+}
+
+function rate(q) {
+  if (!currentCard) return;
+  
+  if (currentCard.isNew) {
+    currentCard.isNew = false; 
+    currentCard.ease = 2.5; 
+    currentCard.interval = 0;
+  }
+  
+  let ease = currentCard.ease || 2.5;
+  let addMinutes = 0;
+
+  // 核心算法调整：分钟/天单位
+  if (q === 0) { // 完全忘了 -> 1分钟后重学
+    addMinutes = 1;
+    ease = Math.max(1.3, ease - 0.2);
+    currentCard.reps = 0;
+  } else if (q === 1) { // 马马虎虎 -> 1天后
+    addMinutes = 24 * 60; 
+    ease = Math.max(1.3, ease - 0.15);
+    currentCard.reps = 1;
+  } else if (q === 2) { // 完美记住 -> 3天后
+    addMinutes = 3 * 24 * 60; 
+    ease = Math.min(3.5, ease + 0.1);
+    currentCard.reps = (currentCard.reps || 0) + 1;
+  } else if (q === 3) { // 已印入脑海 -> 15天后 (超长记忆)
+    addMinutes = 15 * 24 * 60;
+    ease = Math.min(4.0, ease + 0.2);
+    currentCard.reps = (currentCard.reps || 0) + 1;
+  }
+
+  // 根据添加的分钟数计算下次时间
+  const now = new Date();
+  now.setMinutes(now.getMinutes() + addMinutes);
+  const pad = (n) => String(n).padStart(2, '0');
+  currentCard.due = now.getFullYear() + '-' + pad(now.getMonth()+1) + '-' + pad(now.getDate()) + ' ' + pad(now.getHours()) + ':' + pad(now.getMinutes());
+  
+  saveData();
+  renderStudyCard();
+}
+
+function checkIn() {
+  const today = getTodayDate();
+  if (!appData.stats.checkInDates.includes(today)) {
+    appData.stats.checkInDates.push(today); saveData(); updateStats();
+  }
+}
+
+// --- 统计面板弹窗逻辑 ---
+function showStatDetails(type) {
+  const nowStr = getNowStr();
+  const today = getTodayDate();
+  let title = "";
+  let cards = [];
+
+  if (type === 'new') {
+    title = "今日待学习";
+    // 取出今日配额内要学的新卡
+    appData.settings.categories.forEach(cat => {
+      const lim = appData.settings.limits[cat];
+      const catCards = appData.cards.filter(c => c.isNew && c.category === cat).slice(0, lim.newLimit);
+      cards = cards.concat(catCards);
+    });
+    if(cards.length === 0) title += " (暂无新卡需要背啦)";
+  } else if (type === 'review') {
+    title = "今日待复习";
+    // 取出当前时间点已到期的复习卡
+    appData.settings.categories.forEach(cat => {
+      const lim = appData.settings.limits[cat];
+      const catCards = appData.cards.filter(c => !c.isNew && c.due <= nowStr && c.category === cat).slice(0, lim.reviewLimit);
+      cards = cards.concat(catCards);
+    });
+    if(cards.length === 0) title += " (目前没有到期的复习卡)";
+  } else if (type === 'days') {
+    title = "近10天新学记录";
+    // 获取过去10天的日期列表
+    let dates = [];
+    for(let i=0; i<10; i++) {
+      let d = new Date(); d.setDate(d.getDate() - i);
+      let pad = (n) => String(n).padStart(2, '0');
+      dates.push(d.getFullYear() + '-' + pad(d.getMonth()+1) + '-' + pad(d.getDate()));
+    }
+    
+    // 遍历寻找这些天创建的卡片 (如果老数据没 createdAt 就展示不出，为了兼容就展示过去10天的)
+    cards = appData.cards.filter(c => c.createdAt && dates.includes(c.createdAt)).reverse();
+    if(cards.length === 0) title += " (暂无记录)";
+  }
+
+  const modalBody = document.getElementById('modalBody');
+  document.getElementById('modalTitle').textContent = title;
+
+  if (cards.length === 0) {
+    modalBody.innerHTML = '<div style="text-align:center; padding:40px 0; color:#aaa;">空空如也~</div>';
+  } else {
+    modalBody.innerHTML = cards.map(c => `
+      <div class="modal-card">
+        <div class="m-q">${c.front}</div>
+        <div class="m-a">${c.back}</div>
+        <div class="m-cat">🏷️ ${c.category} ${c.createdAt ? '· 录入于 '+c.createdAt : ''}</div>
+      </div>
+    `).join('');
+  }
+
+  document.getElementById('statModal').classList.add('active');
+}
+
+// --- 数据导入导出 ---
+function exportData() {
+  const blob = new Blob([JSON.stringify(appData, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); 
+  a.download = '京记忆备份_' + getTodayDate() + '.json';
+  a.click(); URL.revokeObjectURL(a.href);
+}
+
+function importData(input) {
+  const file = input.files[0]; if (!file) return;
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    try {
+      const data = JSON.parse(e.target.result);
+      if (!data.cards || !data.settings) throw new Error();
+      if (confirm('导入将覆盖当前数据，确定吗？')) {
+        appData = data; 
+        if(!appData.settings.limits) appData.settings.limits = {};
+        appData.settings.categories.forEach(c => {
+          if(!appData.settings.limits[c]) appData.settings.limits[c] = { newLimit: 20, reviewLimit: 100 };
+        });
+        saveData(); loadData(); alert('恢复成功！'); 
+        switchPage('home', document.querySelectorAll('.nav-item')[0]);
+      }
+    } catch (err) { alert('文件格式不对，导入失败'); }
+  };
+  reader.readAsText(file);
+}
+
+// 初始化及跨天自动刷新
+window.onload = () => {
+  loadData();
+  setTimeout(() => {
+    const splash = document.getElementById('splash');
+    if(splash) {
+      splash.style.opacity = '0';
+      document.getElementById('app').style.display = 'block';
+      setTimeout(() => splash.remove(), 600);
+    }
+  }, 1500);
+
+  // 每分钟检查一次是否有1分钟极速复习的卡片到期，或者是否过了0点
+  let lastDate = getTodayDate();
+  setInterval(() => {
+    const currentDate = getTodayDate();
+    if (currentDate !== lastDate) {
+      // 跨天了！刷新任务
+      lastDate = currentDate;
+      renderStudyCard();
+    } else {
+      // 没跨天，但可能有1分钟后复习的卡，如果当前没卡，就悄悄拉取一下
+      if(!currentCard) renderStudyCard();
+    }
+  }, 60000); // 每 60000 毫秒 (1分钟) 检查一次
+};
+</script>
+</body>
+</html>
