@@ -10,7 +10,7 @@
 <style>
   :root {
     --bg: #FFFBF0; --card-bg: #FFFFFF; --text: #333333; --text-light: #888888;
-    --primary: #FF9F43; --again: #FF6B6B; --hard: #FECA57; --good: #1DD1A1; --perfect: #8E44AD;
+    --primary: #FF9F43; --again: #FF6B6B; --good: #1DD1A1;
     --nav-bg: rgba(255, 255, 255, 0.95);
   }
   [data-theme="🐱"] { --bg: #FFFBF0; --primary: #FF9F43; } 
@@ -56,13 +56,12 @@
   .q-text { font-size: 22px; font-weight: 700; color: #222;}
   .a-text { font-size: 18px; color: #555; margin-top: 25px; padding-top: 25px; border-top: 2px dashed #eee; width: 100%; display: none; }
   
-  .btn-group { display: none; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
-  .btn-group button { padding: 14px 0; border-radius: 12px; font-size: 14px; color: #fff; margin: 0; position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height:1.2;}
-  .btn-group button span.time-hint { font-size: 11px; opacity: 0.8; font-weight: normal; margin-top: 4px;}
+  /* 调整为两个按钮的样式 */
+  .btn-group { display: none; grid-template-columns: 1fr 1fr; gap: 15px; margin-top: 10px; }
+  .btn-group button { padding: 16px 0; border-radius: 12px; font-size: 16px; color: #fff; margin: 0; position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height:1.2;}
+  .btn-group button span.time-hint { font-size: 12px; opacity: 0.9; font-weight: normal; margin-top: 6px;}
   .btn-again { background: var(--again); }
-  .btn-hard { background: var(--hard); }
   .btn-good { background: var(--good); }
-  .btn-perfect { background: var(--perfect); }
 
   .empty-state { text-align: center; color: var(--text-light); padding: 60px 0; font-size: 18px; font-weight: bold; line-height: 1.8; }
 
@@ -102,10 +101,10 @@
   .prof-num { font-size: 18px; font-weight: bold; margin-bottom: 4px; }
   .prof-label { font-size: 11px; color: #888; }
   .prof-new .prof-num { color: #999; }
-  .prof-learning .prof-num { color: var(--again); }
-  .prof-familiar .prof-num { color: var(--good); }
+  .prof-learning .prof-num { color: #ff6b6b; }
+  .prof-familiar .prof-num { color: #1dd1a1; }
   .prof-mastered .prof-num { color: #3498db; }
-  .prof-expert .prof-num { color: var(--perfect); }
+  .prof-expert .prof-num { color: #8E44AD; }
 
   .rule-btn { font-size: 12px; color: var(--primary); background: #FFF3E0; padding: 4px 8px; border-radius: 10px; cursor: pointer; margin-left: 10px; font-weight: normal;}
   .group-header { font-size: 14px; font-weight: bold; color: #333; margin: 15px 0 10px 0; border-left: 3px solid var(--primary); padding-left: 8px; background: #f9f9f9; padding: 5px 8px; border-radius: 4px;}
@@ -162,10 +161,8 @@
         </div>
         <button class="btn-primary" id="showBtn" onclick="showAnswer()">显示答案</button>
         <div class="btn-group" id="ratingBtns">
-          <button class="btn-again" onclick="rate(0)">完全忘了<span class="time-hint" id="hint0"></span></button>
-          <button class="btn-hard" onclick="rate(1)">马马虎虎<span class="time-hint" id="hint1"></span></button>
-          <button class="btn-good" onclick="rate(2)">完美记住<span class="time-hint" id="hint2"></span></button>
-          <button class="btn-perfect" onclick="rate(3)">已印入脑海<span class="time-hint" id="hint3"></span></button>
+          <button class="btn-again" onclick="rate(0)">不认识<span class="time-hint" id="hint0"></span></button>
+          <button class="btn-good" onclick="rate(2)">我认识<span class="time-hint" id="hint2"></span></button>
         </div>
       </div>
       <div id="emptyContent" class="empty-state" style="display:none;"></div>
@@ -248,7 +245,6 @@
       <input type="file" id="importFile" accept=".json" style="display:none" onchange="importData(this)">
     </div>
 
-    <!-- 新增：软件须知 -->
     <div class="card-box" style="text-align:center;">
       <button class="btn-primary" style="background: #8E44AD;" onclick="showManual()">📖 软件须知 & 算法白皮书</button>
     </div>
@@ -274,8 +270,7 @@
 <script>
 window.onerror = function(msg) { alert("出错了：\n" + msg); };
 
-const DATA_KEY = 'JingJiYi_Data_V19'; 
-const NODES = [1, 2, 4, 7, 15, 30, 60, 120]; 
+const DATA_KEY = 'JingJiYi_Data_V21'; 
 
 let appData = {
   settings: { theme: '🐱', categories: ['未分类'], limits: { '未分类': { newLimit: 20, reviewLimit: 100 } } },
@@ -283,8 +278,8 @@ let appData = {
   cards: [] 
 };
 
-const STATE = { NEW: 'NEW', LEARNING: 'LEARNING', REVIEW: 'REVIEW', RELEARNING: 'RELEARNING' };
-const RATING = { AGAIN: 0, HARD: 1, GOOD: 2, EASY: 3 };
+const STATE = { NEW: 'NEW', LEARNING: 'LEARNING', REVIEW: 'REVIEW' };
+const RATING = { AGAIN: 0, GOOD: 2 };
 
 let manageMode = false;
 let selectedCardIds = [];
@@ -296,11 +291,6 @@ function getNowStr() {
   return d.getFullYear() + '-' + pad(d.getMonth()+1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
 }
 function getTodayDate() { return getNowStr().split(' ')[0]; }
-function getYesterdayDate() {
-  const d = new Date(); d.setDate(d.getDate() - 1);
-  const pad = (n) => String(n).padStart(2, '0');
-  return d.getFullYear() + '-' + pad(d.getMonth()+1) + '-' + pad(d.getDate());
-}
 
 function loadData() {
   const saved = localStorage.getItem(DATA_KEY);
@@ -317,14 +307,10 @@ function loadData() {
       
       appData.cards.forEach(c => {
         if (!c.state) c.state = c.isNew ? STATE.NEW : STATE.REVIEW;
-        if (c.repetitions === undefined) c.repetitions = 0;
-        if (c.lapses === undefined) c.lapses = 0;
-        if (c.error_count === undefined) c.error_count = 0;
-        if (c.learning_step === undefined) c.learning_step = 0;
+        if (c.interval === undefined) c.interval = 0;
+        if (c.score === undefined) c.score = 0; 
+        if (c.failedToday === undefined) c.failedToday = false;
         if (c.firstLearnedAt === undefined) c.firstLearnedAt = c.state === STATE.NEW ? null : getTodayDate();
-        if (c.perfectStreak === undefined) c.perfectStreak = 0;
-        if (c.everPerfect === undefined) c.everPerfect = false;
-        if (c.lastReviewDate === undefined) c.lastReviewDate = "";
       });
     } catch(e) {}
   }
@@ -364,67 +350,33 @@ function setTheme(emoji) {
   saveData();
 }
 
+// --- 核心算法：双按钮与惩罚机制 ---
 function calculateNextState(card, rating, isSimulate = false) {
   let c = { ...card };
   let now = new Date();
   let addMinutes = 0;
   
-  if (c.state === STATE.NEW || c.state === STATE.LEARNING) {
-    c.state = STATE.LEARNING; 
-    if (rating === RATING.AGAIN) {
-      c.learning_step = 0;
-      addMinutes = 1;
-    } else {
-      c.learning_step += 1;
-      if (c.learning_step >= 2) {
-        c.state = STATE.REVIEW;
-        c.repetitions = 0;
-        c.interval = 1;
-        addMinutes = 24 * 60;
-      } else {
-        addMinutes = 10;
-      }
-    }
-  } 
-  else if (c.state === STATE.RELEARNING) {
-    if (rating === RATING.AGAIN) {
-      c.learning_step = 0;
-      addMinutes = 10;
-    } else {
+  if (rating === RATING.AGAIN) {
+    // 不认识：固定5分钟，标记今天失败过
+    c.failedToday = true;
+    addMinutes = 5;
+  } else {
+    // 我认识
+    if (c.state === STATE.NEW) {
       c.state = STATE.REVIEW;
-      c.repetitions = 1;
-      c.interval = 1;
-      addMinutes = 24 * 60;
-    }
-  }
-  else if (c.state === STATE.REVIEW) {
-    if (rating === RATING.AGAIN) {
-      c.state = STATE.RELEARNING;
-      c.learning_step = 0;
-      c.repetitions = 0;
-      c.lapses += 1;
-      c.error_count += 1;
-      c.ease = Math.max(1.3, c.ease - 0.2);
-      addMinutes = 10;
+      c.interval = 1; // 第一次点认识，定为1天后
+      addMinutes = 1 * 24 * 60;
     } else {
-      let base = NODES[Math.min(c.repetitions, NODES.length - 1)];
-      let multiplier = c.ease / 2.5;
-      let nextInt = 1;
-      
-      if (rating === RATING.HARD) {
-        c.ease = Math.max(1.3, c.ease - 0.1);
-        nextInt = Math.max(1, Math.round(base * multiplier * 0.8));
-      } else if (rating === RATING.GOOD) {
-        nextInt = Math.max(1, Math.round(base * multiplier));
-      } else if (rating === RATING.EASY) {
-        c.ease = Math.min(2.5, c.ease + 0.1);
-        nextInt = Math.max(1, Math.round(base * multiplier * 1.2));
+      // 老卡：如果今天点过“不认识”，则间隔减1；否则间隔加1
+      if (c.failedToday) {
+        c.interval = Math.max(1, c.interval - 1);
+      } else {
+        c.interval = c.interval + 1;
       }
-      
-      c.repetitions += 1;
-      c.interval = nextInt;
-      addMinutes = nextInt * 24 * 60;
+      addMinutes = c.interval * 24 * 60;
     }
+    // 点完认识后，今天该卡的复习就结束了，重置失败标记
+    c.failedToday = false; 
   }
 
   if(!isSimulate) {
@@ -455,10 +407,11 @@ function buildQueue() {
     if (filter !== '全部' && c.category !== filter) return;
     
     const isDue = c.due <= nowStr;
-    const isFullyDoneToday = c.todayReviewed === today && c.state === STATE.REVIEW && c.due > nowStr;
+    const isFullyDoneToday = c.todayReviewed === today && c.state === STATE.REVIEW && c.due > nowStr && !c.failedToday;
     if (isFullyDoneToday) return;
 
-    if (c.isRetry && isDue) {
+    if (c.failedToday && isDue) {
+      // 失败重试的卡，直接排最前
       retries.push(c);
     } else if (c.state === STATE.NEW && isDue) {
       newCards.push(c);
@@ -479,7 +432,7 @@ function buildQueue() {
       let allowN = Math.max(0, lim.newLimit - doneN);
       let allowR = Math.max(0, lim.reviewLimit - doneR);
       
-      let catRevs = dueRevs.filter(c => c.category === cat).sort((a,b) => (b.priority||0) - (a.priority||0));
+      let catRevs = dueRevs.filter(c => c.category === cat);
       allowedRevs.push(...catRevs.slice(0, allowR));
       
       let catNews = newCards.filter(c => c.category === cat);
@@ -494,7 +447,7 @@ function buildQueue() {
     let allowN = Math.max(0, lim.newLimit - doneN);
     let allowR = Math.max(0, lim.reviewLimit - doneR);
     
-    let catRevs = dueRevs.filter(c => c.category === cat).sort((a,b) => (b.priority||0) - (a.priority||0));
+    let catRevs = dueRevs.filter(c => c.category === cat);
     allowedRevs.push(...catRevs.slice(0, allowR));
     
     let catNews = newCards.filter(c => c.category === cat);
@@ -524,8 +477,6 @@ function updateStats() {
   let ds = appData.stats.dailyStats;
   if (ds.date !== today) ds = { date: today, newDone: {}, revDone: {} };
 
-  document.getElementById('statDays').textContent = appData.stats.checkInDates.length;
-  
   let totalNew = 0;
   let totalRev = 0;
   
@@ -546,6 +497,13 @@ function updateStats() {
   
   document.getElementById('statNew').textContent = totalNew;
   document.getElementById('statReview').textContent = totalRev;
+
+  // 只有在任务全部完成时才打卡
+  if (totalNew === 0 && totalRev === 0) {
+    checkIn();
+  }
+  
+  document.getElementById('statDays').textContent = appData.stats.checkInDates.length;
 }
 
 let currentCard = null;
@@ -595,13 +553,14 @@ function showAnswer() {
   document.getElementById('showBtn').style.display = 'none';
   document.getElementById('ratingBtns').style.display = 'grid';
   
-  for(let i=0; i<4; i++) {
-    let sim = calculateNextState(currentCard, i, true);
-    let hintEl = document.getElementById('hint' + i);
-    if (sim.addMinutes < 60) hintEl.textContent = sim.addMinutes + "分钟";
-    else if (sim.addMinutes < 1440) hintEl.textContent = Math.round(sim.addMinutes/60) + "小时";
-    else hintEl.textContent = Math.round(sim.addMinutes/1440) + "天";
-  }
+  // 渲染时间提示
+  let sim0 = calculateNextState(currentCard, 0, true);
+  document.getElementById('hint0').textContent = sim0.addMinutes + "分钟";
+
+  let sim2 = calculateNextState(currentCard, 2, true);
+  let hint2El = document.getElementById('hint2');
+  if (sim2.addMinutes < 1440) hint2El.textContent = Math.round(sim2.addMinutes/60) + "小时";
+  else hint2El.textContent = Math.round(sim2.addMinutes/1440) + "天";
 }
 
 function rate(rating) {
@@ -609,8 +568,9 @@ function rate(rating) {
   
   const responseMs = Date.now() - currentCardStartTime;
   const isFirstReviewToday = currentCard.todayReviewed !== getTodayDate();
-  const isRetryCard = currentCard.isRetry || false;
+  const isRetryCard = currentCard.failedToday || false;
   
+  // 统计限额（如果今天还没记录，且不是重试卡）
   if (isFirstReviewToday && !isRetryCard) {
     let today = getTodayDate();
     let ds = appData.stats.dailyStats;
@@ -623,6 +583,7 @@ function rate(rating) {
     }
   }
 
+  // 1. 调度状态
   const { card: nextCard, addMinutes } = calculateNextState(currentCard, rating, false);
   
   if (currentCard.state === STATE.NEW) {
@@ -631,38 +592,23 @@ function rate(rating) {
   
   nextCard.todayReviewed = getTodayDate();
 
-  if (isFirstReviewToday) {
-    if (rating === RATING.GOOD || rating === RATING.EASY) {
-      if (currentCard.lastReviewDate === getYesterdayDate()) {
-        nextCard.perfectStreak = (currentCard.perfectStreak || 0) + 1;
-      } else {
-        nextCard.perfectStreak = 1;
-      }
-    } else {
-      nextCard.perfectStreak = 0; 
-    }
-    if (rating === RATING.EASY) nextCard.everPerfect = true;
-    nextCard.lastReviewDate = getTodayDate();
-  }
-
-  if (rating === RATING.AGAIN) {
-    nextCard.isRetry = true;
+  // 2. 熟练度分数变更
+  if (rating === RATING.GOOD) {
+    nextCard.score = (nextCard.score || 0) + 0.5;
   } else {
-    nextCard.isRetry = false;
+    nextCard.score = Math.max(0, (nextCard.score || 0) - 0.25);
   }
 
-  appData.stats.reviewLogs.push({
-    card_id: currentCard.id,
-    rating: rating,
-    reviewed_at: getNowStr(),
-    response_ms: responseMs,
-    is_retry: isRetryCard
-  });
+  // 3. 如果今天点了认识，将卡片移出重试队列
+  if (rating === RATING.GOOD) {
+    currentSessionQueue = currentSessionQueue.filter(c => c.id !== currentCard.id);
+  } else {
+    currentSessionQueue.shift();
+  }
 
   let idx = appData.cards.findIndex(c => c.id === currentCard.id);
   if(idx > -1) appData.cards[idx] = nextCard;
   
-  currentSessionQueue.shift();
   currentCard = null; 
   
   saveData();
@@ -677,13 +623,14 @@ function checkIn() {
   }
 }
 
+// --- 熟练度判定 ---
 function getCardProficiency(c) {
   if (c.state === STATE.NEW) return 'new';
-  if (c.everPerfect) return 'expert';
-  if (c.perfectStreak >= 10) return 'expert';
-  if (c.perfectStreak >= 5) return 'mastered';
-  if (c.perfectStreak >= 2) return 'familiar';
-  return 'learning'; 
+  let s = c.score || 0;
+  if (s < 1) return 'learning';
+  if (s < 2) return 'familiar';
+  if (s < 3) return 'mastered';
+  return 'expert';
 }
 
 function renderProficiency() {
@@ -701,16 +648,23 @@ function renderProficiency() {
 function showRules() {
   let html = `
     <div style="line-height: 1.8; color: #444; font-size: 14px;">
-      <p><b>核心逻辑：</b> 熟练度是根据你在每天“第一次复习”时的表现，计算【连续完美记住】的天数。坚持每天点“完美记住”或“印入脑海”，连击天数增加，熟练度就会晋升。</p>
-      <hr style="border:0; border-top:1px solid #eee; margin:15px 0;">
-      <p><b>未学习：</b> 刚建好，连第一个按钮都还没点过的卡片。</p>
-      <p><b>初识：</b> 已经开始学，但连续完美天数未达到 2 天（比如第一天学，或者中间点错了导致连击中断）。</p>
-      <p><b>熟悉：</b> 在每天第一次复习时点“完美记住”，连续达到 <b>2 天</b>。</p>
-      <p><b>掌握：</b> 在每天第一次复习时点“完美记住”，连续达到 <b>5 天</b>。</p>
-      <p><b>精通：</b> 连续达到 <b>10 天</b>，或者累计点击过至少一次“已印入脑海”。</p>
+      <p><b>熟练度规则：</b></p>
+      <p>每张卡片初始熟练度分数为 0 分。</p>
+      <ul>
+        <li>每点击一次 <b>“我认识”</b>：分数 +0.5</li>
+        <li>每点击一次 <b>“不认识”</b>：分数 -0.25（最低扣到 0 分）</li>
+      </ul>
+      <p>等级判定：</p>
+      <ul>
+        <li><b>未学习：</b> 还没开始学的卡片。</li>
+        <li><b>初识：</b> 熟练度分数 < 1 分。</li>
+        <li><b>熟悉：</b> 分数 >= 1 分 且 < 2 分。</li>
+        <li><b>掌握：</b> 分数 >= 2 分 且 < 3 分。</li>
+        <li><b>精通：</b> 分数 >= 3 分。</li>
+      </ul>
     </div>
   `;
-  document.getElementById('modalTitle').textContent = '熟练度与复习规则';
+  document.getElementById('modalTitle').textContent = '熟练度规则';
   document.getElementById('modalBody').innerHTML = html;
   document.getElementById('statModal').classList.add('active');
 }
@@ -737,10 +691,9 @@ function showProficiencyDetails(type) {
       html += `<div class="group-header">${cat} (${grouped[cat].length}张)</div>`;
       html += grouped[cat].map(c => `
         <div class="modal-card" style="border-left-color: ${type==='expert'?'var(--perfect)':type==='mastered'?'#3498db':type==='familiar'?'var(--good)':type==='learning'?'var(--again)':'#999'}">
-          <button class="mini-btn" style="position:absolute; right:10px; top:10px; background:var(--primary); color:#fff;" onclick="adjustProficiencyPrompt('${c.id}')">调整</button>
           <div class="m-q">${c.front}</div>
           <div class="m-a">${c.back}</div>
-          <div class="m-cat">🏷️ 连击: ${c.perfectStreak || 0}天 ${c.everPerfect ? '· 🌟点过脑海' : ''}</div>
+          <div class="m-cat">🏷️ 分数: ${c.score || 0}分</div>
         </div>
       `).join('');
     }
@@ -749,79 +702,45 @@ function showProficiencyDetails(type) {
   document.getElementById('statModal').classList.add('active');
 }
 
-function adjustProficiencyPrompt(id) {
-  let html = `
-    <div style="padding: 10px 0; color:#555;">强制将这张卡片的熟练度调整为：</div>
-    <select id="adjustProfSelect" style="width:100%; padding:12px; margin-bottom:15px; border-radius:12px; border:1px solid #ddd;">
-      <option value="new">未学习</option>
-      <option value="learning">初识</option>
-      <option value="familiar">熟悉 (设为连击2天)</option>
-      <option value="mastered">掌握 (设为连击5天)</option>
-      <option value="expert">精通 (标记为印入脑海)</option>
-    </select>
-    <button class="btn-primary" onclick="confirmAdjustProficiency('${id}')">确定调整</button>
-  `;
-  document.getElementById('modalTitle').textContent = '手动调整';
-  document.getElementById('modalBody').innerHTML = html;
-}
-
-function confirmAdjustProficiency(id) {
-  const card = appData.cards.find(c => c.id === id);
-  const val = document.getElementById('adjustProfSelect').value;
-  if(card) {
-    if(val === 'new') { card.state = STATE.NEW; card.perfectStreak = 0; card.everPerfect = false; card.interval = 0; card.due = getNowStr(); }
-    if(val === 'learning') { card.state = STATE.REVIEW; card.perfectStreak = 0; card.everPerfect = false; card.interval = 1; }
-    if(val === 'familiar') { card.state = STATE.REVIEW; card.perfectStreak = 2; card.everPerfect = false; card.interval = 4; }
-    if(val === 'mastered') { card.state = STATE.REVIEW; card.perfectStreak = 5; card.everPerfect = false; card.interval = 15; }
-    if(val === 'expert') { card.state = STATE.REVIEW; card.everPerfect = true; card.interval = 60; }
-    
-    if(val !== 'new') {
-        let d = new Date();
-        d.setDate(d.getDate() + card.interval);
-        card.due = d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') + ' 00:00';
-    }
-
-    saveData(); refreshAllUI(); 
-    document.getElementById('statModal').classList.remove('active');
-  }
-}
-
-// --- 新增：软件须知说明书 ---
 function showManual() {
   let html = `
     <div style="line-height: 1.8; color: #333; font-size: 14px; padding: 0 5px;">
       
       <h3 style="color: var(--primary); border-bottom: 2px solid #eee; padding-bottom: 5px;">一、 如何录入与整理</h3>
       <p>1. 点击底部 <b>“整理”</b> 页，可随时添加新卡片。</p>
-      <p>2. 在 <b>“设置” -> “分类与配额”</b> 中，你可以创建任意学科分类（如英语、数学），并为每个分类单独设置每天要背几张新卡、几张旧卡。</p>
+      <p>2. 在 <b>“设置” -> “分类与配额”</b> 中，你可以创建任意学科分类，并为每个分类单独设置每天要背几张新卡、几张旧卡。</p>
       <p>3. 如果加错分类，可以在整理页点击卡片右上角的“换库”或批量移动。</p>
 
-      <h3 style="color: var(--primary); border-bottom: 2px solid #eee; padding-bottom: 5px; margin-top: 20px;">二、 为什么新卡会出现三个“10分钟”？</h3>
-      <p>这是根据科学的<strong>间隔重复记忆法（SM-2/规格书）</strong>设计的：</p>
-      <p>当你录入一张<strong>全新卡片</strong>时，系统不知道你是死记硬背还是真记住了。为了防止你“背完就忘”，它必须强制你经历一个<strong>短时记忆巩固期</strong>。</p>
+      <h3 style="color: var(--primary); border-bottom: 2px solid #eee; padding-bottom: 5px; margin-top: 20px;">二、 复习算法（按天计算）</h3>
+      <p>卡片复习只有两个选项：<b>“不认识”</b> 和 <b>“我认识”</b>。</p>
       <ul>
-        <li>点 <b>完全忘了</b>：它会 <b>1分钟</b>后再次出现，让你立刻回想。</li>
-        <li>点 <b>马马虎虎/完美记住/已印入脑海</b>：因为你是第一次看，系统会将它们统一置于 <b>10分钟</b> 后复习。</li>
+        <li><b>不认识：</b> 无论今天点多少次，它都会在 <b>5分钟</b> 后再次出现，直到你点“我认识”为止。</li>
+        <li><b>我认识：</b> 
+          <br>- 如果今天是第一次学这张卡，那它会在 <b>1天后</b> 复习。
+          <br>- 如果这是张老卡，正常情况下，复习间隔会 <b>增加 1 天</b>（如原为3天，下次变4天）。
+          <br>- <b>惩罚机制：</b> 如果这张卡今天你点过“不认识”（不管点了几次），当你最终点“我认识”结束今天的复习时，它的下次复习间隔会 <b>减少 1 天</b>（如原为3天，下次变2天）。</li>
       </ul>
-      <p><b>重要：</b>等这 10 分钟过去，这张卡再次弹出来，你<strong>第二次点击按钮时</strong>，时间才会真正拉开差距（如：完美记住变成4天，印入脑海变成15天）。</p>
 
-      <h3 style="color: var(--primary); border-bottom: 2px solid #eee; padding-bottom: 5px; margin-top: 20px;">三、 复习算法（按天计算）</h3>
-      <p>当卡片通过 10 分钟的“毕业考试”后，就会进入长线复习。复习节点依次是：<b>1天、2天、4天、7天、15天、30天、60天、120天</b>。</p>
-      <p>如果你每次都能点“完美记住”，下次复习的时间就会按照节点往后推。如果点“完全忘了”，卡片会被打回原形，重新开始 10 分钟学习。</p>
-
-      <h3 style="color: var(--primary); border-bottom: 2px solid #eee; padding-bottom: 5px; margin-top: 20px;">四、 熟练度是如何计算的？</h3>
-      <p>熟练度<strong>不看你背了多少次</strong>，而是看你能不能连续几天守住记忆。判定标准如下：</p>
+      <h3 style="color: var(--primary); border-bottom: 2px solid #eee; padding-bottom: 5px; margin-top: 20px;">三、 熟练度是如何计算的？</h3>
+      <p>熟练度采用积分制。每张卡初始0分：</p>
       <ul>
-        <li><b>未学习：</b> 一张卡都还没点过的生词。</li>
-        <li><b>初识（橙色）：</b> 开始了学习，但连续完美记住的天数不足 2 天（点错了也会被打回初识）。</li>
-        <li><b>熟悉（绿色）：</b> 在每天第一次复习时，连续 <b>2 天</b> 点击“完美记住”。</li>
-        <li><b>掌握（蓝色）：</b> 在每天第一次复习时，连续 <b>5 天</b> 点击“完美记住”。</li>
-        <li><b>精通（紫色）：</b> 连续 <b>10 天</b> 保持“完美记住”，或者在任意时候点击过至少一次“已印入脑海”。</li>
+        <li>每点一次 <b>“我认识”</b>：加 0.5 分。</li>
+        <li>每点一次 <b>“不认识”</b>：扣 0.25 分（最低 0 分）。</li>
       </ul>
+      <p>等级划分：</p>
+      <ul>
+        <li><b>初识：</b> 分数小于 1 分。</li>
+        <li><b>熟悉：</b> 分数大于等于 1 分，小于 2 分。</li>
+        <li><b>掌握：</b> 分数大于等于 2 分，小于 3 分。</li>
+        <li><b>精通：</b> 分数大于等于 3 分。</li>
+      </ul>
+
+      <h3 style="color: var(--primary); border-bottom: 2px solid #eee; padding-bottom: 5px; margin-top: 20px;">四、 “已学天数”是如何计算的？</h3>
+      <p>“已学天数”即为 <b>打卡天数</b>。当你当天完成了“待学习”和“待复习”的所有配额任务（即首页提示“今天的任务已全部完成”），系统便会记录你当天打卡成功，天数 +1。跨天（凌晨0点）后任务会重置。</p>
 
       <h3 style="color: var(--primary); border-bottom: 2px solid #eee; padding-bottom: 5px; margin-top: 20px;">五、 每日限额与防雪崩机制</h3>
       <p>1. <b>绝对限额：</b>只要今天完成的数量达到了设置里的配额，软件就绝对不再吐出新卡或复习卡。</p>
-      <p>2. <b>防雪崩：</b>如果你某几天没背，导致积压的复习卡超过了限额的 1.5 倍，系统会自动把今天的新词上限<strong>砍半</strong>，帮你减轻压力，避免越积越多。</p>
+      <p>2. <b>防雪崩：</b>如果你某几天没背，导致积压的复习卡超过了限额的 1.5 倍，系统会自动把今天的新词上限砍半，帮你减轻压力。</p>
 
       <h3 style="color: var(--primary); border-bottom: 2px solid #eee; padding-bottom: 5px; margin-top: 20px;">六、 数据安全提示</h3>
       <p>本软件数据保存在本地浏览器中。请务必养成每周去“设置”导出一次 JSON 备份的习惯，存到微信或网盘里，换手机时一键导入即可恢复。</p>
@@ -901,11 +820,9 @@ function addSingleCard() {
     due: getNowStr(), 
     firstLearnedAt: null,
     todayReviewed: "",
-    lastReviewDate: "",
-    perfectStreak: 0,
-    everPerfect: false,
-    repetitions: 0, lapses: 0, error_count: 0, learning_step: 0,
-    interval: 0, ease: 2.5, isRetry: false
+    score: 0,
+    failedToday: false,
+    interval: 0
   });
   
   saveData();
@@ -1062,13 +979,18 @@ function showStatDetails(type) {
     });
     if(cards.length === 0) title += " (暂无复习卡)";
   } else if (type === 'days') {
-    title = "近10天学习记录";
+    title = "近10天打卡记录";
     let dates = [];
     for(let i=0; i<10; i++) {
       let d = new Date(); d.setDate(d.getDate() - i);
       dates.push(d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'));
     }
-    cards = appData.cards.filter(c => c.firstLearnedAt && dates.includes(c.firstLearnedAt)).reverse();
+    let checkinDays = appData.stats.checkInDates.filter(d => dates.includes(d)).sort().reverse();
+    if(checkinDays.length === 0) {
+        title += " (暂无打卡)";
+    } else {
+        cards = checkinDays.map(d => ({ front: d, back: "打卡成功，太棒了！", category: "打卡记录", state: "CHECKIN" }));
+    }
   }
 
   const modalBody = document.getElementById('modalBody');
@@ -1081,7 +1003,7 @@ function showStatDetails(type) {
       <div class="modal-card">
         <div class="m-q">${c.front}</div>
         <div class="m-a">${c.back}</div>
-        <div class="m-cat">🏷️ ${c.category} · 状态: ${c.state} · 首次学于: ${c.firstLearnedAt || '未知'}</div>
+        <div class="m-cat">🏷️ ${c.category} ${c.firstLearnedAt ? '· 首次学于: ' + c.firstLearnedAt : ''}</div>
       </div>
     `).join('');
   }
@@ -1111,14 +1033,10 @@ function importData(input) {
         appData.settings.categories.forEach(c => { if(!appData.settings.limits[c]) appData.settings.limits[c] = { newLimit: 20, reviewLimit: 100 }; });
         appData.cards.forEach(c => {
           if(!c.state) c.state = c.isNew ? STATE.NEW : STATE.REVIEW;
-          if(c.repetitions === undefined) c.repetitions = 0;
-          if(c.lapses === undefined) c.lapses = 0;
-          if(c.error_count === undefined) c.error_count = 0;
-          if(c.learning_step === undefined) c.learning_step = 0;
+          if(c.interval === undefined) c.interval = 0;
+          if(c.score === undefined) c.score = 0; 
+          if(c.failedToday === undefined) c.failedToday = false;
           if(c.firstLearnedAt === undefined) c.firstLearnedAt = c.state === STATE.NEW ? null : getTodayDate();
-          if(c.perfectStreak === undefined) c.perfectStreak = 0;
-          if(c.everPerfect === undefined) c.everPerfect = false;
-          if(c.lastReviewDate === undefined) c.lastReviewDate = "";
         });
         saveData(); loadData(); alert('恢复成功！'); 
         switchPage('home', document.querySelectorAll('.nav-item')[0]);
