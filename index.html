@@ -269,7 +269,7 @@
 <script>
 window.onerror = function(msg) { alert("出错了：\n" + msg); };
 
-const DATA_KEY = 'JingJiYi_Data_V22'; 
+const DATA_KEY = 'JingJiYi_Data_V24'; 
 
 let appData = {
   settings: { theme: '🐱', categories: ['未分类'], limits: { '未分类': { newLimit: 20, reviewLimit: 100 } } },
@@ -316,28 +316,21 @@ function loadData() {
     } catch(e) {}
   }
   setTheme(appData.settings.theme);
-  settleCheckIn(); // 启动时先结算
+  settleCheckIn(); 
   refreshAllUI();
 }
 
 function saveData() { localStorage.setItem(DATA_KEY, JSON.stringify(appData)); }
 
-// 核心修复：结算打卡（过0点才加天数）
 function settleCheckIn() {
   const today = getTodayDate();
   if (appData.stats.lastActiveDate !== today) {
-    // 跨天了
     if (appData.stats.todayCompleted && !appData.stats.checkInDates.includes(appData.stats.lastActiveDate)) {
-      // 昨天完成了任务，且昨天没打过卡
       appData.stats.checkInDates.push(appData.stats.lastActiveDate);
     }
-    // 重置新的一天
     appData.stats.lastActiveDate = today;
     appData.stats.todayCompleted = false;
-    
-    // 清理卡片的今日失败标记
     appData.cards.forEach(c => c.failedToday = false);
-    
     saveData();
   }
 }
@@ -372,7 +365,6 @@ function setTheme(emoji) {
   saveData();
 }
 
-// --- 核心算法 ---
 function calculateNextState(card, rating, isSimulate = false) {
   let c = { ...card };
   let now = new Date();
@@ -433,9 +425,17 @@ function buildQueue() {
     } else if (c.state === STATE.NEW && isDue) {
       newCards.push(c);
     } else if (c.state !== STATE.NEW && isDue) {
+      let now = new Date();
+      let dueDate = new Date(c.due.replace(/-/g, '/'));
+      let overdueDays = Math.max(0, (now - dueDate) / (1000 * 60 * 60 * 24));
+      let overdueScore = Math.min(overdueDays / 7, 1);
+      let errorScore = Math.min((c.score || 0) === 0 ? 1 : 0, 1); 
+      c.priority = (0.7 * overdueScore) + (0.3 * errorScore);
       dueRevs.push(c);
     }
   });
+
+  dueRevs.sort((a, b) => (b.priority || 0) - (a.priority || 0));
 
   let allowedRevs = [];
   let allowedNews = [];
@@ -492,12 +492,22 @@ function buildQueue() {
 function updateStats() {
   const today = getTodayDate();
   let ds = appData.stats.dailyStats;
-  if (ds.date !== today) ds = { date: today, newDone: {}, revDone: {} };
+  
+  // 修复跨天Bug：确保 ds 正确赋值回 appData
+  if (ds.date !== today) {
+    ds = { date: today, newDone: {}, revDone: {} };
+    appData.stats.dailyStats = ds;
+    saveData();
+  }
 
   let totalNew = 0;
   let totalRev = 0;
   
+  const filterVal = document.getElementById('filterCategory').value;
+
   appData.settings.categories.forEach(cat => {
+    if(filterVal !== '全部' && cat !== filterVal) return; // 如果限定了某个分类，只算这个分类的
+
     let lim = appData.settings.limits[cat];
     let doneN = ds.newDone[cat] || 0;
     let doneR = ds.revDone[cat] || 0;
@@ -506,8 +516,12 @@ function updateStats() {
     let allowR = Math.max(0, lim.reviewLimit - doneR);
     
     let dbNew = appData.cards.filter(c => c.state === STATE.NEW && c.category === cat).length;
-    let dbRev = appData.cards.filter(c => c.state !== STATE.NEW && c.due <= getNowStr() && c.category === cat).length;
-    
+    let dbRev = appData.cards.filter(c => 
+        c.state !== STATE.NEW && 
+        c.category === cat && 
+        (c.due <= getNowStr() || c.failedToday)
+    ).length;
+
     totalNew += Math.min(dbNew, allowN);
     totalRev += Math.min(dbRev, allowR);
   });
@@ -515,16 +529,18 @@ function updateStats() {
   document.getElementById('statNew').textContent = totalNew;
   document.getElementById('statReview').textContent = totalRev;
 
-  // 判定今日是否完成
-  if (totalNew === 0 && totalRev === 0) {
+  const isCooling = appData.cards.some(c => 
+      c.failedToday && c.due > getNowStr() && 
+      (filterVal === '全部' || c.category === filterVal)
+  );
+
+  if (totalNew === 0 && totalRev === 0 && !isCooling) {
     appData.stats.todayCompleted = true;
-    saveData();
   } else {
     appData.stats.todayCompleted = false;
-    saveData();
   }
+  saveData();
   
-  // 显示的已学天数永远是已经结算的历史天数
   document.getElementById('statDays').textContent = appData.stats.checkInDates.length;
 }
 
@@ -549,7 +565,18 @@ function renderStudyCard(forceRebuild = false) {
     currentCard = null;
     $studyContent.style.display = 'none';
     $empty.style.display = 'block';
-    $empty.innerHTML = '🎉 太棒了！今天的任务已全部完成<br><span style="font-size:13px; margin-top:10px; color:#aaa;">明天0点会自动结算打卡并刷新配额~</span>';
+    
+    const filterVal = document.getElementById('filterCategory').value;
+    const isCooling = appData.cards.some(c => 
+        c.failedToday && c.due > getNowStr() && 
+        (filterVal === '全部' || c.category === filterVal)
+    );
+
+    if (isCooling) {
+      $empty.innerHTML = '⏳ 有卡片正在 5 分钟冷却中<br><span style="font-size:13px; margin-top:10px; color:#aaa;">请稍等，它马上就会再次出现~</span>';
+    } else {
+      $empty.innerHTML = '🎉 太棒了！今天的任务已全部完成<br><span style="font-size:13px; margin-top:10px; color:#aaa;">明天0点会自动结算打卡并刷新配额~</span>';
+    }
     return;
   }
 
@@ -632,7 +659,6 @@ function rate(rating) {
   renderProficiency();
 }
 
-// --- 熟练度判定 ---
 function getCardProficiency(c) {
   if (c.state === STATE.NEW) return 'new';
   let s = c.score || 0;
@@ -698,7 +724,6 @@ function showProficiencyDetails(type) {
     let html = '';
     for (let cat in grouped) {
       html += `<div class="group-header">${cat} (${grouped[cat].length}张)</div>`;
-      // 手动调整按钮找回
       html += grouped[cat].map(c => `
         <div class="modal-card" style="border-left-color: ${type==='expert'?'var(--perfect)':type==='mastered'?'#3498db':type==='familiar'?'var(--good)':type==='learning'?'var(--again)':'#999'}">
           <button class="mini-btn" style="position:absolute; right:10px; top:10px; background:var(--primary); color:#fff;" onclick="adjustProficiencyPrompt('${c.id}')">调整</button>
@@ -713,7 +738,6 @@ function showProficiencyDetails(type) {
   document.getElementById('statModal').classList.add('active');
 }
 
-// 找回手动调整逻辑
 function adjustProficiencyPrompt(id) {
   const card = appData.cards.find(c => c.id === id);
   if (!card) return;
@@ -742,7 +766,6 @@ function confirmAdjustProficiency(id) {
     if(val === 'mastered') { card.state = STATE.REVIEW; card.score = 2.5; }
     if(val === 'expert') { card.state = STATE.REVIEW; card.score = 3.5; }
     
-    // 为了防止出错，手动调整后重置一下今天的状态
     if (val !== 'new') {
       card.failedToday = false;
     }
@@ -755,49 +778,27 @@ function confirmAdjustProficiency(id) {
 function showManual() {
   let html = `
     <div style="line-height: 1.8; color: #333; font-size: 14px; padding: 0 5px;">
-      
-      <h3 style="color: var(--primary); border-bottom: 2px solid #eee; padding-bottom: 5px;">一、 如何录入与整理</h3>
-      <p>1. 点击底部 <b>“整理”</b> 页，可随时添加新卡片。</p>
-      <p>2. 在 <b>“设置” -> “分类与配额”</b> 中，你可以创建任意学科分类，并为每个分类单独设置每天要背几张新卡、几张旧卡。</p>
-      <p>3. 如果加错分类，可以在整理页点击卡片右上角的“换库”或批量移动。</p>
-
-      <h3 style="color: var(--primary); border-bottom: 2px solid #eee; padding-bottom: 5px; margin-top: 20px;">二、 复习算法（按天计算）</h3>
-      <p>卡片复习只有两个选项：<b>“不认识”</b> 和 <b>“我认识”</b>。</p>
+      <h3 style="color: var(--primary); border-bottom: 2px solid #eee; padding-bottom: 5px;">一、 复习算法</h3>
+      <p>卡片只有两个选项：<b>“不认识”</b> 和 <b>“我认识”</b>。</p>
       <ul>
-        <li><b>不认识：</b> 无论今天点多少次，它都会在 <b>5分钟</b> 后再次出现，直到你点“我认识”为止。</li>
-        <li><b>我认识：</b> 
-          <br>- 如果今天是第一次学这张卡，那它会在 <b>1天后</b> 复习。
-          <br>- 如果这是张老卡，正常情况下，复习间隔会 <b>增加 1 天</b>（如原为3天，下次变4天）。
-          <br>- <b>惩罚机制：</b> 如果这张卡今天你点过“不认识”（不管点了几次），当你最终点“我认识”结束今天的复习时，它的下次复习间隔会 <b>减少 1 天</b>（如原为3天，下次变2天）。</li>
+        <li><b>不认识：</b> 卡片会在 <b>5分钟</b> 后再次出现，直到你点“我认识”为止。</li>
+        <li><b>我认识：</b> 如果是新卡，1天后复习；如果是老卡，间隔天数增加1天。</li>
+        <li><b>惩罚机制：</b> 如果今天点过“不认识”，再点“我认识”时，下次复习间隔会减少1天。</li>
       </ul>
-
-      <h3 style="color: var(--primary); border-bottom: 2px solid #eee; padding-bottom: 5px; margin-top: 20px;">三、 熟练度是如何计算的？</h3>
-      <p>熟练度采用积分制。每张卡初始0分：</p>
+      <h3 style="color: var(--primary); border-bottom: 2px solid #eee; padding-bottom: 5px; margin-top: 20px;">二、 熟练度积分</h3>
       <ul>
-        <li>每点一次 <b>“我认识”</b>：加 0.5 分。</li>
-        <li>每点一次 <b>“不认识”</b>：扣 0.25 分（最低 0 分）。</li>
+        <li>点“我认识”加 0.5 分，点“不认识”扣 0.25 分（最低 0 分）。</li>
+        <li><b>初识：</b> 小于 1 分。</li>
+        <li><b>熟悉：</b> 1 到 2 分。</li>
+        <li><b>掌握：</b> 2 到 3 分。</li>
+        <li><b>精通：</b> 3 分以上。</li>
       </ul>
-      <p>等级划分：</p>
-      <ul>
-        <li><b>初识：</b> 分数小于 1 分。</li>
-        <li><b>熟悉：</b> 分数大于等于 1 分，小于 2 分。</li>
-        <li><b>掌握：</b> 分数大于等于 2 分，小于 3 分。</li>
-        <li><b>精通：</b> 分数大于等于 3 分。</li>
-      </ul>
-
-      <h3 style="color: var(--primary); border-bottom: 2px solid #eee; padding-bottom: 5px; margin-top: 20px;">四、 “已学天数”是如何计算的？</h3>
-      <p>“已学天数”即为 <b>打卡天数</b>。当你当天完成了“待学习”和“待复习”的所有配额任务，系统会记录“今日已完成”。但是，<b>只有过了凌晨0点（跨天）</b>，系统才会结算昨天的成果，将“已学天数” +1，并刷新新一天的任务。</p>
-
-      <h3 style="color: var(--primary); border-bottom: 2px solid #eee; padding-bottom: 5px; margin-top: 20px;">五、 每日限额与防雪崩机制</h3>
-      <p>1. <b>绝对限额：</b>只要今天完成的数量达到了设置里的配额，软件就绝对不再吐出新卡或复习卡。</p>
-      <p>2. <b>防雪崩：</b>如果你某几天没背，导致积压的复习卡超过了限额的 1.5 倍，系统会自动把今天的新词上限砍半，帮你减轻压力。</p>
-
-      <h3 style="color: var(--primary); border-bottom: 2px solid #eee; padding-bottom: 5px; margin-top: 20px;">六、 数据安全提示</h3>
-      <p>本软件数据保存在本地浏览器中。请务必养成每周去“设置”导出一次 JSON 备份的习惯，存到微信或网盘里，换手机时一键导入即可恢复。</p>
-
+      <h3 style="color: var(--primary); border-bottom: 2px solid #eee; padding-bottom: 5px; margin-top: 20px;">三、 数字统计与打卡规则</h3>
+      <p>1. 如果您的卡片库总数量（比如总共5张）少于您设置的上限（比如20张），首页会直接显示 5 张，而不是 20 张。</p>
+      <p>2. 完成当日所有任务后，次日凌晨 0 点才会结算“已学天数”。</p>
     </div>
   `;
-  document.getElementById('modalTitle').textContent = '📖 软件须知 & 算法说明书';
+  document.getElementById('modalTitle').textContent = '📖 软件须知';
   document.getElementById('modalBody').innerHTML = html;
   document.getElementById('statModal').classList.add('active');
 }
@@ -834,7 +835,10 @@ function renderLimitsUI() {
 
 function updateLimit(cat, field, val) {
   appData.settings.limits[cat][field] = parseInt(val) || 0;
-  saveData(); renderStudyCard(true); 
+  saveData(); 
+  // 修复：更新数量时强制重建队列和刷新UI
+  currentSessionQueue = [];
+  renderStudyCard(true); 
 }
 
 function addCategory() {
@@ -876,6 +880,7 @@ function addSingleCard() {
   });
   
   saveData();
+  currentSessionQueue = [];
   renderStudyCard(true); 
   
   document.getElementById('addFront').value = '';
@@ -943,7 +948,7 @@ function renderCardList() {
 function deleteCard(id) {
   if(!confirm('确定要删除这张卡片吗？')) return;
   appData.cards = appData.cards.filter(c => c.id !== id);
-  saveData(); renderCardList(); updateStats(); renderProficiency(); renderStudyCard(true);
+  saveData(); currentSessionQueue = []; renderCardList(); updateStats(); renderProficiency(); renderStudyCard(true);
 }
 
 function batchDelete() {
@@ -951,7 +956,7 @@ function batchDelete() {
   if(!confirm(`确定要删除选中的 ${selectedCardIds.length} 张卡片吗？`)) return;
   appData.cards = appData.cards.filter(c => !selectedCardIds.includes(c.id));
   selectedCardIds = [];
-  saveData(); renderCardList(); updateStats(); renderProficiency(); renderStudyCard(true);
+  saveData(); currentSessionQueue = []; renderCardList(); updateStats(); renderProficiency(); renderStudyCard(true);
 }
 
 function changeCategoryPrompt(id) {
@@ -971,7 +976,7 @@ function confirmMoveCategory(id) {
   const newCat = document.getElementById('moveSelect').value;
   if (card && newCat) {
     card.category = newCat;
-    saveData(); renderCardList(); updateStats(); renderProficiency(); renderStudyCard(true);
+    saveData(); currentSessionQueue = []; renderCardList(); updateStats(); renderProficiency(); renderStudyCard(true);
     document.getElementById('statModal').classList.remove('active');
   }
 }
@@ -992,7 +997,7 @@ function confirmBatchMoveCategory() {
   if (newCat) {
     appData.cards.forEach(c => { if (selectedCardIds.includes(c.id)) c.category = newCat; });
     selectedCardIds = [];
-    saveData(); renderCardList(); updateStats(); renderProficiency(); renderStudyCard(true);
+    saveData(); currentSessionQueue = []; renderCardList(); updateStats(); renderProficiency(); renderStudyCard(true);
     document.getElementById('statModal').classList.remove('active');
   }
 }
@@ -1024,7 +1029,7 @@ function showStatDetails(type) {
       let lim = appData.settings.limits[cat];
       let doneR = ds.revDone[cat] || 0;
       let allowR = Math.max(0, lim.reviewLimit - doneR);
-      let dbRev = appData.cards.filter(c => c.state !== STATE.NEW && c.due <= nowStr && c.category === cat).slice(0, allowR);
+      let dbRev = appData.cards.filter(c => c.state !== STATE.NEW && c.category === cat && (c.due <= nowStr || c.failedToday)).slice(0, allowR);
       cards.push(...dbRev);
     });
     if(cards.length === 0) title += " (暂无复习卡)";
@@ -1110,7 +1115,7 @@ window.onload = () => {
     const currentDate = getTodayDate();
     if (currentDate !== lastDate) { 
       lastDate = currentDate; 
-      settleCheckIn(); // 定时器跨天自动结算
+      settleCheckIn(); 
       renderStudyCard(true); 
     } 
     else { if(!currentCard) renderStudyCard(); }
