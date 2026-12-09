@@ -7,6 +7,10 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="京记忆">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='112' fill='%23FFFFFF'/%3E%3Cpath d='M 160 256 C 160 160, 280 160, 280 256 C 280 352, 160 352, 160 256' fill='none' stroke='%23FF9F43' stroke-width='36' stroke-linecap='round'/%3E%3Cpath d='M 256 160 C 380 160, 380 352, 256 352 C 200 352, 200 256, 280 256 C 380 256, 380 410, 280 410' fill='none' stroke='%23FECA57' stroke-width='36' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<!-- 引入 Cropper.js 用于图片裁剪 -->
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.6.1/cropper.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.6.1/cropper.min.js"></script>
+
 <style>
   :root {
     --bg: #FFFBF0; --card-bg: #FFFFFF; --text: #333333; --text-light: #888888;
@@ -130,6 +134,13 @@
   #imageViewer img { max-width: 100%; max-height: 100%; transition: transform 0.1s; cursor: grab; transform-origin: center center; }
   #imageViewer img:active { cursor: grabbing; }
   #closeViewer { position: absolute; top: 20px; right: 20px; color: white; font-size: 30px; background: rgba(255,255,255,0.2); border: none; border-radius: 50%; width: 44px; height: 44px; display: flex; justify-content: center; align-items: center; cursor: pointer; z-index: 10000;}
+
+  /* 裁剪界面 */
+  #cropperModal { position: fixed; inset:0; background: #000; z-index: 10000; display: none; flex-direction: column; }
+  #cropperContainer { flex: 1; position: relative; background: #333; overflow: hidden; }
+  #cropperImage { display: block; max-width: 100%; }
+  .cropper-btns { display: flex; padding: 20px; gap: 15px; background: #222; }
+  .cropper-btns button { flex: 1; padding: 15px; border-radius: 12px; font-size: 16px; font-weight: bold; border: none; }
 </style>
 </head>
 <body data-theme="🐱">
@@ -188,8 +199,20 @@
       <input type="text" id="addFront" placeholder="正面（问题 / 单词）">
       <input type="text" id="addBack" placeholder="背面文字（可选，配合图片）">
       
-      <button onclick="document.getElementById('imageInput').click()" style="background: #e8f0fe; color: #1a73e8;">📷 拍摄或选择背面图片</button>
-      <input type="file" id="imageInput" accept="image/*" capture="camera" style="display: none;" onchange="handleImageUpload(event)">
+      <!-- 图片上传与画质选择 -->
+      <div style="display:flex; flex-direction:column; gap:8px; margin-bottom:12px; background:#f9f9f9; padding:12px; border-radius:12px;">
+        <span style="font-size:13px; color:#666;">选择图片画质：</span>
+        <div style="display:flex; gap:15px; font-size:14px;">
+          <label style="display:flex; align-items:center; gap:5px; cursor:pointer;">
+            <input type="radio" name="imgQuality" value="low" checked> 标准画质 (省空间)
+          </label>
+          <label style="display:flex; align-items:center; gap:5px; cursor:pointer;">
+            <input type="radio" name="imgQuality" value="high"> 高画质 (超清晰)
+          </label>
+        </div>
+        <button onclick="document.getElementById('imageInput').click()" style="background: #e8f0fe; color: #1a73e8; margin:0; margin-top:5px;">📷 拍摄或选择背面图片</button>
+        <input type="file" id="imageInput" accept="image/*" capture="camera" style="display: none;" onchange="handleImageUpload(event)">
+      </div>
       
       <!-- 图片预览与删除 -->
       <div id="imagePreviewContainer" style="display:none; position:relative; margin-bottom:10px;">
@@ -296,10 +319,21 @@
   <img id="viewerImg" src="" onmousedown="startDrag(event)" ontouchstart="startDrag(event)">
 </div>
 
+<!-- 裁剪图片界面 -->
+<div id="cropperModal">
+  <div id="cropperContainer">
+    <img id="cropperImage" src="">
+  </div>
+  <div class="cropper-btns">
+    <button style="background:#555; color:#fff;" onclick="cancelCrop()">取消</button>
+    <button class="btn-primary" onclick="confirmCrop()">确认裁剪</button>
+  </div>
+</div>
+
 <script>
 window.onerror = function(msg) { alert("出错了：\n" + msg); };
 
-const DATA_KEY = 'JingJiYi_Data_V32'; 
+const DATA_KEY = 'JingJiYi_Data_V34'; 
 
 let appData = {
   settings: { theme: '🐱', categories: ['未分类'], limits: { '未分类': { newLimit: 20, reviewLimit: 100 } } },
@@ -314,6 +348,7 @@ let manageMode = false;
 let selectedCardIds = [];
 let currentCardStartTime = 0;
 let tempImageBase64 = ""; 
+let cropperInstance = null; 
 
 function getNowStr() {
   const d = new Date();
@@ -407,38 +442,80 @@ function setTheme(emoji) {
   saveData();
 }
 
-// --- 图片处理 ---
+// --- 图片处理与裁剪 ---
 function handleImageUpload(event) {
   const file = event.target.files[0];
   if (!file) return;
 
   const reader = new FileReader();
   reader.onload = function(e) {
-    const img = new Image();
-    img.onload = function() {
-      const canvas = document.createElement('canvas');
-      let width = img.width;
-      let height = img.height;
-      const maxWidth = 800; 
+    const cropperImage = document.getElementById('cropperImage');
+    cropperImage.src = e.target.result;
+    
+    document.getElementById('cropperModal').style.display = 'flex';
 
-      if (width > maxWidth) {
-        height = Math.round((height * maxWidth) / width);
-        width = maxWidth;
-      }
-      canvas.width = width;
-      canvas.height = height;
-
-      const ctx = canvas.getContext('2d');
-      ctx.drawImage(img, 0, 0, width, height);
-
-      tempImageBase64 = canvas.toDataURL('image/jpeg', 0.6);
-      
-      document.getElementById('imagePreview').src = tempImageBase64;
-      document.getElementById('imagePreviewContainer').style.display = 'block';
-    };
-    img.src = e.target.result;
+    if (cropperInstance) {
+      cropperInstance.destroy();
+    }
+    
+    setTimeout(() => {
+      cropperInstance = new Cropper(cropperImage, {
+        viewMode: 1,
+        dragMode: 'move',
+        autoCropArea: 0.8,
+        restore: false,
+        guides: true,
+        center: true,
+        highlight: false,
+        cropBoxMovable: true,
+        cropBoxResizable: true,
+        toggleDragModeOnDblclick: false,
+      });
+    }, 100);
   };
   reader.readAsDataURL(file);
+}
+
+function cancelCrop() {
+  document.getElementById('cropperModal').style.display = 'none';
+  if (cropperInstance) {
+    cropperInstance.destroy();
+    cropperInstance = null;
+  }
+  document.getElementById('imageInput').value = "";
+}
+
+function confirmCrop() {
+  if (!cropperInstance) return;
+
+  // 获取当前选中的画质
+  const qualityRadio = document.querySelector('input[name="imgQuality"]:checked');
+  const qualityMode = qualityRadio ? qualityRadio.value : 'low';
+
+  let maxW = 800;
+  let compressQ = 0.6;
+
+  if (qualityMode === 'high') {
+      maxW = 1600;
+      compressQ = 0.9;
+  }
+
+  const canvas = cropperInstance.getCroppedCanvas({
+    maxWidth: maxW, 
+    maxHeight: maxW,
+    imageSmoothingEnabled: true,
+    imageSmoothingQuality: 'high',
+  });
+
+  // 压缩并转为 Base64
+  tempImageBase64 = canvas.toDataURL('image/jpeg', compressQ);
+
+  // 显示预览
+  document.getElementById('imagePreview').src = tempImageBase64;
+  document.getElementById('imagePreviewContainer').style.display = 'block';
+
+  // 清理
+  cancelCrop();
 }
 
 function clearImage() {
@@ -463,7 +540,7 @@ function openImage(src) {
 }
 
 function closeImage(e) {
-  if(e && e.target.id === 'viewerImg' && scale !== 1) return; // 放大状态下不关闭
+  if(e && e.target.id === 'viewerImg' && scale !== 1) return; 
   document.getElementById('imageViewer').style.display = 'none';
 }
 
@@ -477,11 +554,10 @@ function updateViewerTransform() {
   img.style.transform = `translate(${translateX}px, ${translateY}px) scale(${scale})`;
 }
 
-// 鼠标拖拽/滚轮
 document.getElementById('imageViewer').addEventListener('wheel', function(e) {
     e.preventDefault();
     scale += e.deltaY * -0.01;
-    scale = Math.min(Math.max(1, scale), 5); // 限制缩放 1~5倍
+    scale = Math.min(Math.max(1, scale), 5); 
     updateViewerTransform();
 }, { passive: false });
 
@@ -507,13 +583,11 @@ function startDrag(e) {
 function onDrag(e) {
   if (!isDragging) return;
   if (e.touches && e.touches.length === 2) {
-    // 双指缩放
     let currentDist = Math.hypot(e.touches[0].pageX - e.touches[1].pageX, e.touches[0].pageY - e.touches[1].pageY);
     let ratio = currentDist / initialPinchDistance;
     scale = Math.min(Math.max(1, scale * ratio), 5);
     initialPinchDistance = currentDist;
   } else if (scale > 1) {
-    // 单指拖拽
     e.preventDefault();
     let clientX = e.touches ? e.touches[0].pageX : e.clientX;
     let clientY = e.touches ? e.touches[0].pageY : e.clientY;
@@ -967,7 +1041,7 @@ function showManual() {
     <div style="line-height: 1.8; color: #333; font-size: 14px; padding: 0 5px;">
       
       <h3 style="color: var(--primary); border-bottom: 2px solid #eee; padding-bottom: 5px;">一、 软件基础操作与数据</h3>
-      <p>1. <b>添加卡片：</b> 在“整理”页，输入正面文字。背面可以输入文字，也可以点击“拍摄或选择图片”。选错了可以点“❌删除重拍”。</p>
+      <p>1. <b>添加卡片：</b> 在“整理”页，输入正面文字。背面可以输入文字，也可以先选择画质（标准省空间/高画质更清晰），然后点击“拍摄或选择图片”。选好图片后，<b>系统会自动弹出裁剪框</b>，你可以框选自己需要的部分，点击“确认裁剪”后保存。</p>
       <p>2. <b>整理卡片：</b> 在“整理”页的卡片库中，可以随时点击“换库”改变分类，或者长按/多选进行批量删除和换库。</p>
       <p>3. <b>数据安全：</b> 软件数据完全保存在您手机本地。请务必定期去“设置”里点击“导出备份”保存为文件（可存微信/网盘），换手机时通过“导入备份”即可完美恢复。</p>
 
