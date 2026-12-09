@@ -38,7 +38,7 @@
   .card-box { background: var(--card-bg); border-radius: 20px; padding: 20px; margin-bottom: 15px; box-shadow: 0 4px 15px rgba(0,0,0,0.03); }
   .title { font-size: 16px; font-weight: bold; margin-bottom: 15px; color: #444; }
   select, input[type="text"], input[type="number"], textarea { width: 100%; padding: 12px; border-radius: 12px; border: 1px solid #eee; background: #fafafa; font-size: 15px; margin-bottom: 12px; outline: none; font-family: inherit; }
-  select:focus, input:focus { border-color: var(--primary); background: #fff; }
+  select:focus, input:focus, textarea:focus { border-color: var(--primary); background: #fff; }
   button { padding: 14px; border-radius: 12px; font-size: 15px; font-weight: bold; border: none; cursor: pointer; width: 100%; margin-bottom: 10px; background: #f0f0f0; color: #333; transition: 0.1s; }
   button:active { transform: scale(0.98); }
   .btn-primary { background: var(--primary); color: #fff; box-shadow: 0 4px 15px rgba(0,0,0,0.1); }
@@ -120,6 +120,10 @@
   .modal-card .m-q { font-weight: bold; font-size: 16px; margin-bottom: 8px; color: #222; line-height: 1.4; white-space: pre-wrap;}
   .modal-card .m-a { font-size: 14px; color: #555; margin-bottom: 8px; line-height: 1.4; white-space: pre-wrap;}
   .modal-card .m-cat { font-size: 12px; color: #999; display: inline-block; background: #eee; padding: 2px 8px; border-radius: 10px;}
+
+  /* 图片相关样式 */
+  .card-img { max-width: 100%; border-radius: 10px; margin-top: 10px; display: block; box-shadow: 0 2px 8px rgba(0,0,0,0.08); }
+  .img-preview { max-width: 100%; max-height: 150px; border-radius: 8px; margin-top: 5px; display: none; }
 </style>
 </head>
 <body data-theme="🐱">
@@ -156,7 +160,10 @@
         <div class="question-box">
           <div class="q-tag" id="qTag">类别</div>
           <div class="q-text" id="qText">准备开始</div>
-          <div class="a-text" id="aText">答案</div>
+          <div class="a-text" id="aText">
+            <div id="aTextContent"></div>
+            <img id="aImg" class="card-img" style="display:none;" />
+          </div>
         </div>
         <button class="btn-primary" id="showBtn" onclick="showAnswer()">显示答案</button>
         <div class="btn-group" id="ratingBtns">
@@ -173,7 +180,12 @@
       <div class="title">➕ 新建卡片</div>
       <select id="addCategorySelect"><option value="未分类">未分类</option></select>
       <input type="text" id="addFront" placeholder="正面（问题 / 单词）">
-      <input type="text" id="addBack" placeholder="背面（答案 / 解释）">
+      <input type="text" id="addBack" placeholder="背面文字（可选，配合图片）">
+      
+      <button onclick="document.getElementById('imageInput').click()" style="background: #e8f0fe; color: #1a73e8;">📷 拍摄或选择背面图片</button>
+      <input type="file" id="imageInput" accept="image/*" capture="camera" style="display: none;" onchange="handleImageUpload(event)">
+      <img id="imagePreview" class="img-preview" />
+      
       <button class="btn-primary" onclick="addSingleCard()">保存卡片</button>
     </div>
     
@@ -269,7 +281,7 @@
 <script>
 window.onerror = function(msg) { alert("出错了：\n" + msg); };
 
-const DATA_KEY = 'JingJiYi_Data_V28'; 
+const DATA_KEY = 'JingJiYi_Data_V31'; 
 
 let appData = {
   settings: { theme: '🐱', categories: ['未分类'], limits: { '未分类': { newLimit: 20, reviewLimit: 100 } } },
@@ -283,6 +295,7 @@ const RATING = { AGAIN: 0, GOOD: 2 };
 let manageMode = false;
 let selectedCardIds = [];
 let currentCardStartTime = 0;
+let tempImageBase64 = ""; 
 
 function getNowStr() {
   const d = new Date();
@@ -313,6 +326,7 @@ function loadData() {
         if (c.failedToday === undefined) c.failedToday = false;
         if (c.dailyCounted === undefined) c.dailyCounted = false;
         if (c.firstLearnedAt === undefined) c.firstLearnedAt = c.state === STATE.NEW ? null : getTodayDate();
+        if (c.backImage === undefined) c.backImage = "";
       });
     } catch(e) {}
   }
@@ -321,7 +335,13 @@ function loadData() {
   refreshAllUI();
 }
 
-function saveData() { localStorage.setItem(DATA_KEY, JSON.stringify(appData)); }
+function saveData() { 
+  try {
+    localStorage.setItem(DATA_KEY, JSON.stringify(appData)); 
+  } catch(e) {
+    alert("保存失败！您的手机存储空间可能已满，请去设置里导出备份，并删除一些带图片的卡片。");
+  }
+}
 
 function settleCheckIn() {
   const today = getTodayDate();
@@ -369,7 +389,42 @@ function setTheme(emoji) {
   saveData();
 }
 
-// --- 核心算法：状态分离 ---
+// --- 图片处理核心逻辑 ---
+function handleImageUpload(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    const img = new Image();
+    img.onload = function() {
+      const canvas = document.createElement('canvas');
+      let width = img.width;
+      let height = img.height;
+      const maxWidth = 800; 
+
+      if (width > maxWidth) {
+        height = Math.round((height * maxWidth) / width);
+        width = maxWidth;
+      }
+      canvas.width = width;
+      canvas.height = height;
+
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img, 0, 0, width, height);
+
+      tempImageBase64 = canvas.toDataURL('image/jpeg', 0.6);
+      
+      const preview = document.getElementById('imagePreview');
+      preview.src = tempImageBase64;
+      preview.style.display = 'block';
+    };
+    img.src = e.target.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+// --- 核心算法 ---
 function calculateNextState(card, rating, isSimulate = false) {
   let c = { ...card };
   let now = new Date();
@@ -609,7 +664,15 @@ function renderStudyCard(forceRebuild = false) {
   document.getElementById('qTag').textContent = currentCard.category;
   document.getElementById('qTag').style.display = 'inline-block';
   document.getElementById('qText').textContent = currentCard.front;
-  document.getElementById('aText').textContent = currentCard.back;
+  
+  document.getElementById('aTextContent').textContent = currentCard.back || "";
+  const imgEl = document.getElementById('aImg');
+  if (currentCard.backImage) {
+    imgEl.src = currentCard.backImage;
+    imgEl.style.display = 'block';
+  } else {
+    imgEl.style.display = 'none';
+  }
   
   document.getElementById('aText').style.display = 'none';
   document.getElementById('showBtn').style.display = 'block';
@@ -744,8 +807,9 @@ function showProficiencyDetails(type) {
         <div class="modal-card" style="border-left-color: ${type==='expert'?'var(--perfect)':type==='mastered'?'#3498db':type==='familiar'?'var(--good)':type==='learning'?'var(--again)':'#999'}">
           <button class="mini-btn" style="position:absolute; right:10px; top:10px; background:var(--primary); color:#fff;" onclick="adjustProficiencyPrompt('${c.id}')">调整</button>
           <div class="m-q">${c.front}</div>
-          <div class="m-a">${c.back}</div>
-          <div class="m-cat">🏷️ 分数: ${c.score || 0}分</div>
+          <div class="m-a">${c.back || ''}</div>
+          ${c.backImage ? `<img src="${c.backImage}" style="max-height:100px; border-radius:6px; margin-top:5px; display:block;">` : ''}
+          <div class="m-cat" style="margin-top:5px;">🏷️ 分数: ${c.score || 0}分</div>
         </div>
       `).join('');
     }
@@ -791,13 +855,12 @@ function confirmAdjustProficiency(id) {
   }
 }
 
-// 核心修改：完全匹配当前代码逻辑的软件须知
 function showManual() {
   let html = `
     <div style="line-height: 1.8; color: #333; font-size: 14px; padding: 0 5px;">
       
       <h3 style="color: var(--primary); border-bottom: 2px solid #eee; padding-bottom: 5px;">一、 软件基础操作与数据</h3>
-      <p>1. <b>添加卡片：</b> 在“整理”页，选择分类，输入正面和背面，点击保存即可。</p>
+      <p>1. <b>添加卡片：</b> 在“整理”页，输入正面文字。背面可以输入文字，也可以点击“拍摄或选择图片”从手机相册选图或直接拍照（系统会自动压缩图片以节省手机空间）。</p>
       <p>2. <b>整理卡片：</b> 在“整理”页的卡片库中，可以随时点击“换库”改变分类，或者长按/多选进行批量删除和换库。</p>
       <p>3. <b>数据安全：</b> 软件数据完全保存在您手机本地。请务必定期去“设置”里点击“导出备份”保存为文件（可存微信/网盘），换手机时通过“导入备份”即可完美恢复。</p>
 
@@ -913,11 +976,14 @@ function addSingleCard() {
   const cat = document.getElementById('addCategorySelect').value;
   const front = document.getElementById('addFront').value.trim();
   const back = document.getElementById('addBack').value.trim();
-  if(!front || !back) return alert('正面和背面都要填哦');
+  
+  if(!front) return alert('正面内容必须填哦');
+  if(!back && !tempImageBase64) return alert('背面文字和图片至少填一样哦');
 
   appData.cards.push({
     id: Date.now() + Math.random().toString(36).substr(2, 5),
     category: cat, front, back, 
+    backImage: tempImageBase64,
     state: STATE.NEW, 
     due: getNowStr(), 
     firstLearnedAt: null,
@@ -934,6 +1000,10 @@ function addSingleCard() {
   
   document.getElementById('addFront').value = '';
   document.getElementById('addBack').value = '';
+  document.getElementById('imageInput').value = '';
+  document.getElementById('imagePreview').style.display = 'none';
+  tempImageBase64 = "";
+  
   alert('卡片已存入库中！');
   renderCardList(); updateStats(); renderProficiency();
 }
@@ -987,8 +1057,9 @@ function renderCardList() {
         <button class="mini-btn mini-del" onclick="event.stopPropagation(); deleteCard('${c.id}')">删除</button>
       </div>` : ''}
       <div class="front" style="display:flex; align-items:flex-start;"><div>${c.front}</div></div>
-      <div class="back">${c.back}</div>
-      <div class="cat">🏷️ ${c.category}</div>
+      <div class="back">${c.back || ''}</div>
+      ${c.backImage ? `<img src="${c.backImage}" style="max-height:80px; border-radius:6px; margin-top:5px; display:block;">` : ''}
+      <div class="cat" style="margin-top:5px;">🏷️ ${c.category}</div>
     </div>
     `;
   }).join('');
@@ -1110,8 +1181,9 @@ function showStatDetails(type) {
     modalBody.innerHTML = cards.map(c => `
       <div class="modal-card">
         <div class="m-q">${c.front}</div>
-        <div class="m-a">${c.back}</div>
-        <div class="m-cat">🏷️ ${c.category} ${c.firstLearnedAt ? '· 首次学于: ' + c.firstLearnedAt : ''}</div>
+        <div class="m-a">${c.back || ''}</div>
+        ${c.backImage ? `<img src="${c.backImage}" style="max-height:100px; border-radius:6px; margin-top:5px; display:block;">` : ''}
+        <div class="m-cat" style="margin-top:5px;">🏷️ ${c.category} ${c.firstLearnedAt ? '· 首次学于: ' + c.firstLearnedAt : ''}</div>
       </div>
     `).join('');
   }
@@ -1148,6 +1220,7 @@ function importData(input) {
           if(c.failedToday === undefined) c.failedToday = false;
           if(c.dailyCounted === undefined) c.dailyCounted = false;
           if(c.firstLearnedAt === undefined) c.firstLearnedAt = c.state === STATE.NEW ? null : getTodayDate();
+          if(c.backImage === undefined) c.backImage = "";
         });
         saveData(); loadData(); alert('恢复成功！'); 
         switchPage('home', document.querySelectorAll('.nav-item')[0]);
