@@ -21,7 +21,7 @@
   [data-theme="🐰"] { --bg: #FFF0F5; --primary: #FF69B4; } 
 
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;}
-  body { margin: 0; background: var(--bg); color: var(--text); transition: background 0.3s; }
+  body { margin: 0; background: var(--bg); color: var(--text); transition: background 0.3s; overflow-x: hidden;}
   #splash { position: fixed; inset:0; background:#FFF4D2; display:flex; flex-direction:column; justify-content:center; align-items:center; z-index:9999; transition: opacity 0.5s; }
   #splash h1 { font-size: 36px; color: #FF9F43; letter-spacing: 8px; margin-top:20px; font-weight: 900;}
   #app { display: none; padding-bottom: 70px; min-height: 100vh; }
@@ -122,8 +122,14 @@
   .modal-card .m-cat { font-size: 12px; color: #999; display: inline-block; background: #eee; padding: 2px 8px; border-radius: 10px;}
 
   /* 图片相关样式 */
-  .card-img { max-width: 100%; border-radius: 10px; margin-top: 10px; display: block; box-shadow: 0 2px 8px rgba(0,0,0,0.08); }
+  .card-img { max-width: 100%; border-radius: 10px; margin-top: 10px; display: block; box-shadow: 0 2px 8px rgba(0,0,0,0.08); cursor: zoom-in; }
   .img-preview { max-width: 100%; max-height: 150px; border-radius: 8px; margin-top: 5px; display: none; }
+  
+  /* 全屏看图器 */
+  #imageViewer { position: fixed; inset:0; background: rgba(0,0,0,0.95); z-index: 9999; display: none; justify-content: center; align-items: center; overflow: hidden; }
+  #imageViewer img { max-width: 100%; max-height: 100%; transition: transform 0.1s; cursor: grab; transform-origin: center center; }
+  #imageViewer img:active { cursor: grabbing; }
+  #closeViewer { position: absolute; top: 20px; right: 20px; color: white; font-size: 30px; background: rgba(255,255,255,0.2); border: none; border-radius: 50%; width: 44px; height: 44px; display: flex; justify-content: center; align-items: center; cursor: pointer; z-index: 10000;}
 </style>
 </head>
 <body data-theme="🐱">
@@ -162,7 +168,7 @@
           <div class="q-text" id="qText">准备开始</div>
           <div class="a-text" id="aText">
             <div id="aTextContent"></div>
-            <img id="aImg" class="card-img" style="display:none;" />
+            <img id="aImg" class="card-img" style="display:none;" onclick="openImage(this.src)" />
           </div>
         </div>
         <button class="btn-primary" id="showBtn" onclick="showAnswer()">显示答案</button>
@@ -184,7 +190,12 @@
       
       <button onclick="document.getElementById('imageInput').click()" style="background: #e8f0fe; color: #1a73e8;">📷 拍摄或选择背面图片</button>
       <input type="file" id="imageInput" accept="image/*" capture="camera" style="display: none;" onchange="handleImageUpload(event)">
-      <img id="imagePreview" class="img-preview" />
+      
+      <!-- 图片预览与删除 -->
+      <div id="imagePreviewContainer" style="display:none; position:relative; margin-bottom:10px;">
+        <img id="imagePreview" class="img-preview" style="display:block;" />
+        <button onclick="clearImage()" style="position:absolute; top:5px; right:5px; width:auto; padding:4px 8px; background:rgba(255,0,0,0.8); color:white; font-size:12px; border-radius:6px;">❌ 删除重拍</button>
+      </div>
       
       <button class="btn-primary" onclick="addSingleCard()">保存卡片</button>
     </div>
@@ -268,6 +279,7 @@
   </div>
 </div>
 
+<!-- 图片详情弹窗（统计、熟练度等） -->
 <div class="modal-overlay" id="statModal">
   <div class="modal-content">
     <div class="modal-header">
@@ -278,10 +290,16 @@
   </div>
 </div>
 
+<!-- 全屏图片查看器 -->
+<div id="imageViewer" onclick="closeImage(event)">
+  <button id="closeViewer" onclick="closeImage(event)">×</button>
+  <img id="viewerImg" src="" onmousedown="startDrag(event)" ontouchstart="startDrag(event)">
+</div>
+
 <script>
 window.onerror = function(msg) { alert("出错了：\n" + msg); };
 
-const DATA_KEY = 'JingJiYi_Data_V31'; 
+const DATA_KEY = 'JingJiYi_Data_V32'; 
 
 let appData = {
   settings: { theme: '🐱', categories: ['未分类'], limits: { '未分类': { newLimit: 20, reviewLimit: 100 } } },
@@ -389,7 +407,7 @@ function setTheme(emoji) {
   saveData();
 }
 
-// --- 图片处理核心逻辑 ---
+// --- 图片处理 ---
 function handleImageUpload(event) {
   const file = event.target.files[0];
   if (!file) return;
@@ -415,13 +433,102 @@ function handleImageUpload(event) {
 
       tempImageBase64 = canvas.toDataURL('image/jpeg', 0.6);
       
-      const preview = document.getElementById('imagePreview');
-      preview.src = tempImageBase64;
-      preview.style.display = 'block';
+      document.getElementById('imagePreview').src = tempImageBase64;
+      document.getElementById('imagePreviewContainer').style.display = 'block';
     };
     img.src = e.target.result;
   };
   reader.readAsDataURL(file);
+}
+
+function clearImage() {
+    tempImageBase64 = "";
+    document.getElementById('imagePreview').src = "";
+    document.getElementById('imagePreviewContainer').style.display = 'none';
+    document.getElementById('imageInput').value = "";
+}
+
+// --- 全屏看图与缩放逻辑 ---
+let scale = 1;
+let isDragging = false;
+let startX = 0, startY = 0;
+let translateX = 0, translateY = 0;
+let initialPinchDistance = 0;
+
+function openImage(src) {
+  if(!src) return;
+  document.getElementById('viewerImg').src = src;
+  document.getElementById('imageViewer').style.display = 'flex';
+  resetViewer();
+}
+
+function closeImage(e) {
+  if(e && e.target.id === 'viewerImg' && scale !== 1) return; // 放大状态下不关闭
+  document.getElementById('imageViewer').style.display = 'none';
+}
+
+function resetViewer() {
+  scale = 1; translateX = 0; translateY = 0;
+  updateViewerTransform();
+}
+
+function updateViewerTransform() {
+  const img = document.getElementById('viewerImg');
+  img.style.transform = `translate(${translateX}px, ${translateY}px) scale(${scale})`;
+}
+
+// 鼠标拖拽/滚轮
+document.getElementById('imageViewer').addEventListener('wheel', function(e) {
+    e.preventDefault();
+    scale += e.deltaY * -0.01;
+    scale = Math.min(Math.max(1, scale), 5); // 限制缩放 1~5倍
+    updateViewerTransform();
+}, { passive: false });
+
+function startDrag(e) {
+  isDragging = true;
+  if (e.touches) {
+    if (e.touches.length === 2) {
+      initialPinchDistance = Math.hypot(e.touches[0].pageX - e.touches[1].pageX, e.touches[0].pageY - e.touches[1].pageY);
+    } else {
+      startX = e.touches[0].pageX - translateX;
+      startY = e.touches[0].pageY - translateY;
+    }
+  } else {
+    startX = e.clientX - translateX;
+    startY = e.clientY - translateY;
+  }
+  document.addEventListener('mousemove', onDrag);
+  document.addEventListener('mouseup', stopDrag);
+  document.addEventListener('touchmove', onDrag, {passive: false});
+  document.addEventListener('touchend', stopDrag);
+}
+
+function onDrag(e) {
+  if (!isDragging) return;
+  if (e.touches && e.touches.length === 2) {
+    // 双指缩放
+    let currentDist = Math.hypot(e.touches[0].pageX - e.touches[1].pageX, e.touches[0].pageY - e.touches[1].pageY);
+    let ratio = currentDist / initialPinchDistance;
+    scale = Math.min(Math.max(1, scale * ratio), 5);
+    initialPinchDistance = currentDist;
+  } else if (scale > 1) {
+    // 单指拖拽
+    e.preventDefault();
+    let clientX = e.touches ? e.touches[0].pageX : e.clientX;
+    let clientY = e.touches ? e.touches[0].pageY : e.clientY;
+    translateX = clientX - startX;
+    translateY = clientY - startY;
+  }
+  updateViewerTransform();
+}
+
+function stopDrag() {
+  isDragging = false;
+  document.removeEventListener('mousemove', onDrag);
+  document.removeEventListener('mouseup', stopDrag);
+  document.removeEventListener('touchmove', onDrag);
+  document.removeEventListener('touchend', stopDrag);
 }
 
 // --- 核心算法 ---
@@ -808,7 +915,7 @@ function showProficiencyDetails(type) {
           <button class="mini-btn" style="position:absolute; right:10px; top:10px; background:var(--primary); color:#fff;" onclick="adjustProficiencyPrompt('${c.id}')">调整</button>
           <div class="m-q">${c.front}</div>
           <div class="m-a">${c.back || ''}</div>
-          ${c.backImage ? `<img src="${c.backImage}" style="max-height:100px; border-radius:6px; margin-top:5px; display:block;">` : ''}
+          ${c.backImage ? `<img src="${c.backImage}" style="max-height:100px; border-radius:6px; margin-top:5px; display:block; cursor:zoom-in;" onclick="openImage(this.src)">` : ''}
           <div class="m-cat" style="margin-top:5px;">🏷️ 分数: ${c.score || 0}分</div>
         </div>
       `).join('');
@@ -860,50 +967,34 @@ function showManual() {
     <div style="line-height: 1.8; color: #333; font-size: 14px; padding: 0 5px;">
       
       <h3 style="color: var(--primary); border-bottom: 2px solid #eee; padding-bottom: 5px;">一、 软件基础操作与数据</h3>
-      <p>1. <b>添加卡片：</b> 在“整理”页，输入正面文字。背面可以输入文字，也可以点击“拍摄或选择图片”从手机相册选图或直接拍照（系统会自动压缩图片以节省手机空间）。</p>
+      <p>1. <b>添加卡片：</b> 在“整理”页，输入正面文字。背面可以输入文字，也可以点击“拍摄或选择图片”。选错了可以点“❌删除重拍”。</p>
       <p>2. <b>整理卡片：</b> 在“整理”页的卡片库中，可以随时点击“换库”改变分类，或者长按/多选进行批量删除和换库。</p>
       <p>3. <b>数据安全：</b> 软件数据完全保存在您手机本地。请务必定期去“设置”里点击“导出备份”保存为文件（可存微信/网盘），换手机时通过“导入备份”即可完美恢复。</p>
 
-      <h3 style="color: var(--primary); border-bottom: 2px solid #eee; padding-bottom: 5px; margin-top: 20px;">二、 “待学习”与“待复习”的界限</h3>
-      <p>我们将新卡和旧卡做了彻底的物理隔离：</p>
+      <h3 style="color: var(--primary); border-bottom: 2px solid #eee; padding-bottom: 5px; margin-top: 20px;">二、 复习算法（两个按钮的奥秘）</h3>
       <ul>
-        <li><b>待学习（新卡池）：</b> 无论你在这张卡上点了多少次“不认识”，只要没点“我认识”，它就永远留在“待学习”里。</li>
-        <li><b>待复习（旧卡池）：</b> 只有当你在新卡上点击了第一次“我认识”，它才会正式“毕业”进入复习池。此后，严格按照天数间隔到期才出现在这里。</li>
-      </ul>
-
-      <h3 style="color: var(--primary); border-bottom: 2px solid #eee; padding-bottom: 5px; margin-top: 20px;">三、 复习算法（两个按钮的奥秘）</h3>
-      <ul>
-        <li><b>不认识（红色）：</b> 点击后，卡片会在 <b>5 分钟</b> 后再次出现。这期间它不会占用你今天的复习限额。不管点多少次，直到你点“我认识”为止。</li>
-        <li><b>我认识（绿色）：</b> 
-          <br>- 如果是新卡：1 天后复习，并占用今日新学配额。
-          <br>- 如果是老卡：间隔天数增加 1 天，并占用今日复习配额。
-          <br>- <b>惩罚机制：</b> 如果这张卡今天你点过“不认识”，当你最终点“我认识”时，它的下次复习间隔会 <b>减少 1 天</b>（比如本该 4 天，变成 3 天）。</li>
+        <li><b>不认识（红色）：</b> 卡片会在 <b>5 分钟</b> 后再次出现。不占用今日复习限额。</li>
+        <li><b>我认识（绿色）：</b> 如果是新卡，1天后复习；如果是老卡，间隔天数增加1天。</li>
+        <li><b>惩罚机制：</b> 如果今天点过“不认识”，再点“我认识”时，下次复习间隔会 <b>减少 1 天</b>。</li>
       </ul>
       <p><i>* 按钮上会自动显示根据上述规则计算出的下次复习时间。</i></p>
 
-      <h3 style="color: var(--primary); border-bottom: 2px solid #eee; padding-bottom: 5px; margin-top: 20px;">四、 熟练度积分系统</h3>
-      <p>熟练度不看天数，只看积分。每张卡初始 0 分：</p>
+      <h3 style="color: var(--primary); border-bottom: 2px solid #eee; padding-bottom: 5px; margin-top: 20px;">三、 熟练度积分系统</h3>
+      <p>每张卡初始 0 分：点“我认识”加 0.5 分，点“不认识”扣 0.25 分。</p>
       <ul>
-        <li>点“我认识”：加 0.5 分。</li>
-        <li>点“不认识”：扣 0.25 分（最低扣到 0 分）。</li>
-      </ul>
-      <p>等级划分：</p>
-      <ul>
-        <li><b>未学习：</b> 没点过“我认识”的新卡。</li>
-        <li><b>初识：</b> 分数 < 1 分（比如老卡被扣回了 0 分）。</li>
+        <li><b>初识：</b> 分数 < 1 分。</li>
         <li><b>熟悉：</b> 1 分 <= 分数 < 2 分。</li>
         <li><b>掌握：</b> 2 分 <= 分数 < 3 分。</li>
         <li><b>精通：</b> 分数 >= 3 分。</li>
       </ul>
       <p><i>* 在熟练度详情页，可点击“调整”按钮，手动强行修改任意卡片的等级。</i></p>
 
-      <h3 style="color: var(--primary); border-bottom: 2px solid #eee; padding-bottom: 5px; margin-top: 20px;">五、 每日限额与防雪崩</h3>
-      <p>1. <b>绝对限额：</b> 在设置里给分类设定的限额是铁律，达到了绝对不再吐出新卡。</p>
-      <p>2. <b>数字显示：</b> 如果库里的卡总数小于你设定的限额，首页会显示真实卡数，而不是虚高的数字。</p>
-      <p>3. <b>防雪崩：</b> 如果某分类积压的旧卡超过了复习限额的 1.5 倍，系统会自动把你的新卡限额砍半，帮你减轻压力。</p>
+      <h3 style="color: var(--primary); border-bottom: 2px solid #eee; padding-bottom: 5px; margin-top: 20px;">四、 看图与缩放</h3>
+      <p>复习时、卡片库中或熟练度列表里，只要有图片，<b>点击图片即可全屏放大</b>。在放大界面支持双指缩放（手机）和拖拽。</p>
 
-      <h3 style="color: var(--primary); border-bottom: 2px solid #eee; padding-bottom: 5px; margin-top: 20px;">六、 已学天数（打卡）规则</h3>
-      <p>只要当天所有的“待学习”和“待复习”数量归零（且无冷却中的卡），即算作今日任务完成。但系统会在 <b>次日凌晨 0 点</b> 跨天时，才会为你真正记录并 +1 打卡天数，同时刷新新一天的任务配额。</p>
+      <h3 style="color: var(--primary); border-bottom: 2px solid #eee; padding-bottom: 5px; margin-top: 20px;">五、 每日限额与打卡</h3>
+      <p>1. 设置里的限额是铁律，达到了绝对不再吐出新卡。如果旧卡积压过多，新卡额度自动减半。</p>
+      <p>2. 完成当日所有任务后，次日凌晨 0 点才会结算“已学天数”并刷新配额。</p>
 
       <div style="text-align: center; font-weight: bold; color: var(--primary); margin-top: 30px; font-size: 16px;">
         阿京祝你使用愉快！
@@ -1000,9 +1091,7 @@ function addSingleCard() {
   
   document.getElementById('addFront').value = '';
   document.getElementById('addBack').value = '';
-  document.getElementById('imageInput').value = '';
-  document.getElementById('imagePreview').style.display = 'none';
-  tempImageBase64 = "";
+  clearImage(); // 保存后自动清空图片
   
   alert('卡片已存入库中！');
   renderCardList(); updateStats(); renderProficiency();
@@ -1058,7 +1147,7 @@ function renderCardList() {
       </div>` : ''}
       <div class="front" style="display:flex; align-items:flex-start;"><div>${c.front}</div></div>
       <div class="back">${c.back || ''}</div>
-      ${c.backImage ? `<img src="${c.backImage}" style="max-height:80px; border-radius:6px; margin-top:5px; display:block;">` : ''}
+      ${c.backImage ? `<img src="${c.backImage}" style="max-height:80px; border-radius:6px; margin-top:5px; display:block; cursor:zoom-in;" onclick="event.stopPropagation(); openImage(this.src)">` : ''}
       <div class="cat" style="margin-top:5px;">🏷️ ${c.category}</div>
     </div>
     `;
@@ -1182,7 +1271,7 @@ function showStatDetails(type) {
       <div class="modal-card">
         <div class="m-q">${c.front}</div>
         <div class="m-a">${c.back || ''}</div>
-        ${c.backImage ? `<img src="${c.backImage}" style="max-height:100px; border-radius:6px; margin-top:5px; display:block;">` : ''}
+        ${c.backImage ? `<img src="${c.backImage}" style="max-height:100px; border-radius:6px; margin-top:5px; display:block; cursor:zoom-in;" onclick="openImage(this.src)">` : ''}
         <div class="m-cat" style="margin-top:5px;">🏷️ ${c.category} ${c.firstLearnedAt ? '· 首次学于: ' + c.firstLearnedAt : ''}</div>
       </div>
     `).join('');
