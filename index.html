@@ -10,8 +10,8 @@
 <!-- 引入 Cropper.js 用于图片裁剪 -->
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.6.1/cropper.min.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.6.1/cropper.min.js"></script>
-<!-- 引入 Tesseract.js 用于文字识别 (按需加载) -->
-<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+<!-- 引入 Tesseract.js 稳定版 V4 用于文字识别 (完美兼容国内手机) -->
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@4.1.1/dist/tesseract.min.js"></script>
 
 <style>
   :root {
@@ -235,7 +235,6 @@
         <button class="mini-btn" onclick="toggleManageMode()" id="manageBtn">管理</button>
       </div>
       
-      <!-- 分类过滤与搜索 -->
       <select id="listFilter" onchange="renderCardList()" style="margin-bottom: 10px;"><option value="全部">查看全部</option></select>
       <input type="text" id="searchInput" placeholder="🔍 搜索正面或背面文字..." oninput="renderCardList()" style="margin-bottom: 15px;">
       
@@ -344,7 +343,7 @@
 <script>
 window.onerror = function(msg) { alert("出错了：\n" + msg); };
 
-const DATA_KEY = 'JingJiYi_Data_V38'; 
+const DATA_KEY = 'JingJiYi_Data_V39'; 
 
 let appData = {
   settings: { theme: '🐱', categories: ['未分类'], limits: { '未分类': { newLimit: 20, reviewLimit: 100 } } },
