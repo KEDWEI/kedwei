@@ -10,6 +10,8 @@
 <!-- 引入 Cropper.js 用于图片裁剪 -->
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.6.1/cropper.min.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.6.1/cropper.min.js"></script>
+<!-- 引入 Tesseract.js 用于文字识别 (按需加载) -->
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 
 <style>
   :root {
@@ -110,7 +112,7 @@
   .prof-expert .prof-num { color: #8E44AD; }
 
   .rule-btn { font-size: 12px; color: var(--primary); background: #FFF3E0; padding: 4px 8px; border-radius: 10px; cursor: pointer; margin-left: 10px; font-weight: normal;}
-  .group-header { font-size: 14px; font-weight: bold; color: #333; margin: 15px 0 10px 0; border-left: 3px solid var(--primary); padding-left: 8px; background: #f9f9f9; padding: 5px 8px; border-radius: 4px;}
+  .group-header { font-size: 15px; font-weight: bold; color: #333; margin: 20px 0 10px 0; border-left: 4px solid var(--primary); padding-left: 10px; background: #FFF3E0; padding: 8px; border-radius: 4px;}
 
   .modal-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.4); z-index: 1000; display: none; justify-content: center; align-items: flex-end; }
   .modal-overlay.active { display: flex; }
@@ -141,6 +143,11 @@
   #cropperImage { display: block; max-width: 100%; }
   .cropper-btns { display: flex; padding: 20px; gap: 15px; background: #222; }
   .cropper-btns button { flex: 1; padding: 15px; border-radius: 12px; font-size: 16px; font-weight: bold; border: none; }
+
+  /* 全局 Loading */
+  #loadingOverlay { position: fixed; inset:0; background: rgba(0,0,0,0.6); z-index: 10001; display: none; flex-direction: column; justify-content: center; align-items: center; color: white; font-size: 16px; font-weight: bold;}
+  .spinner { border: 4px solid rgba(255,255,255,0.3); border-top: 4px solid #fff; border-radius: 50%; width: 40px; height: 40px; animation: spin 1s linear infinite; margin-bottom: 15px;}
+  @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
 </style>
 </head>
 <body data-theme="🐱">
@@ -197,9 +204,8 @@
       <div class="title">➕ 新建卡片</div>
       <select id="addCategorySelect"><option value="未分类">未分类</option></select>
       <input type="text" id="addFront" placeholder="正面（问题 / 单词）">
-      <input type="text" id="addBack" placeholder="背面文字（可选，配合图片）">
+      <textarea id="addBack" placeholder="背面文字（可选，配合图片）" rows="3"></textarea>
       
-      <!-- 图片上传与画质选择 -->
       <div style="display:flex; flex-direction:column; gap:8px; margin-bottom:12px; background:#f9f9f9; padding:12px; border-radius:12px;">
         <span style="font-size:13px; color:#666;">选择图片画质：</span>
         <div style="display:flex; gap:15px; font-size:14px;">
@@ -210,17 +216,17 @@
             <input type="radio" name="imgQuality" value="high"> 高画质 (超清晰)
           </label>
         </div>
-        <button onclick="document.getElementById('imageInput').click()" style="background: #e8f0fe; color: #1a73e8; margin:0; margin-top:5px;">📷 拍摄或选择背面图片</button>
-        <input type="file" id="imageInput" accept="image/*" capture="camera" style="display: none;" onchange="handleImageUpload(event)">
+        <button onclick="document.getElementById('imageInput').click()" style="background: #e8f0fe; color: #1a73e8; margin:0; margin-top:5px;">📷 拍摄或从相册选择</button>
+        <input type="file" id="imageInput" accept="image/*" style="display: none;" onchange="handleImageUpload(event)">
       </div>
       
-      <!-- 图片预览与删除 -->
       <div id="imagePreviewContainer" style="display:none; position:relative; margin-bottom:10px;">
         <img id="imagePreview" class="img-preview" style="display:block;" />
         <button onclick="clearImage()" style="position:absolute; top:5px; right:5px; width:auto; padding:4px 8px; background:rgba(255,0,0,0.8); color:white; font-size:12px; border-radius:6px;">❌ 删除重拍</button>
+        <button id="ocrBtn" onclick="extractTextFromImage()" style="background:#1DD1A1; color:white; margin-top:8px; margin-bottom:0;">🔍 提取图片文字到背面</button>
       </div>
       
-      <button class="btn-primary" onclick="addSingleCard()">保存卡片</button>
+      <button class="btn-primary" onclick="addSingleCard()" style="margin-top:15px;">保存卡片</button>
     </div>
     
     <div class="card-box" id="cardListBox">
@@ -229,7 +235,10 @@
         <button class="mini-btn" onclick="toggleManageMode()" id="manageBtn">管理</button>
       </div>
       
-      <select id="listFilter" onchange="renderCardList()" style="margin-bottom: 15px;"><option value="全部">查看全部</option></select>
+      <!-- 分类过滤与搜索 -->
+      <select id="listFilter" onchange="renderCardList()" style="margin-bottom: 10px;"><option value="全部">查看全部</option></select>
+      <input type="text" id="searchInput" placeholder="🔍 搜索正面或背面文字..." oninput="renderCardList()" style="margin-bottom: 15px;">
+      
       <div class="card-list" id="cardListContainer"></div>
       
       <div class="batch-bar" id="batchBar">
@@ -302,7 +311,6 @@
   </div>
 </div>
 
-<!-- 图片详情弹窗（统计、熟练度等） -->
 <div class="modal-overlay" id="statModal">
   <div class="modal-content">
     <div class="modal-header">
@@ -313,13 +321,11 @@
   </div>
 </div>
 
-<!-- 全屏图片查看器 -->
 <div id="imageViewer" onclick="closeImage(event)">
   <button id="closeViewer" onclick="closeImage(event)">×</button>
   <img id="viewerImg" src="" onmousedown="startDrag(event)" ontouchstart="startDrag(event)">
 </div>
 
-<!-- 裁剪图片界面 -->
 <div id="cropperModal">
   <div id="cropperContainer">
     <img id="cropperImage" src="">
@@ -330,10 +336,15 @@
   </div>
 </div>
 
+<div id="loadingOverlay">
+  <div class="spinner"></div>
+  <div id="loadingText">正在处理，请稍候...</div>
+</div>
+
 <script>
 window.onerror = function(msg) { alert("出错了：\n" + msg); };
 
-const DATA_KEY = 'JingJiYi_Data_V34'; 
+const DATA_KEY = 'JingJiYi_Data_V38'; 
 
 let appData = {
   settings: { theme: '🐱', categories: ['未分类'], limits: { '未分类': { newLimit: 20, reviewLimit: 100 } } },
@@ -488,7 +499,6 @@ function cancelCrop() {
 function confirmCrop() {
   if (!cropperInstance) return;
 
-  // 获取当前选中的画质
   const qualityRadio = document.querySelector('input[name="imgQuality"]:checked');
   const qualityMode = qualityRadio ? qualityRadio.value : 'low';
 
@@ -507,14 +517,11 @@ function confirmCrop() {
     imageSmoothingQuality: 'high',
   });
 
-  // 压缩并转为 Base64
   tempImageBase64 = canvas.toDataURL('image/jpeg', compressQ);
 
-  // 显示预览
   document.getElementById('imagePreview').src = tempImageBase64;
   document.getElementById('imagePreviewContainer').style.display = 'block';
 
-  // 清理
   cancelCrop();
 }
 
@@ -523,6 +530,47 @@ function clearImage() {
     document.getElementById('imagePreview').src = "";
     document.getElementById('imagePreviewContainer').style.display = 'none';
     document.getElementById('imageInput').value = "";
+}
+
+// --- OCR 文字提取 ---
+async function extractTextFromImage() {
+    if (!tempImageBase64) return alert('请先选择图片');
+    
+    const btn = document.getElementById('ocrBtn');
+    const originalText = btn.textContent;
+    btn.textContent = '⏳ 正在识别中，请稍候...';
+    btn.disabled = true;
+    document.getElementById('loadingText').textContent = '正在提取文字，首次可能需要几秒钟...';
+    document.getElementById('loadingOverlay').style.display = 'flex';
+
+    try {
+        const result = await Tesseract.recognize(
+            tempImageBase64,
+            'chi_sim',
+            { logger: m => {
+                if(m.status === 'recognizing text') {
+                    document.getElementById('loadingText').textContent = `正在提取文字... ${Math.round(m.progress * 100)}%`;
+                }
+            }}
+        );
+        
+        const extractedText = result.data.text.trim();
+        if (extractedText) {
+            const currentBack = document.getElementById('addBack').value;
+            document.getElementById('addBack').value = currentBack ? currentBack + '\n' + extractedText : extractedText;
+            document.getElementById('addBack').style.height = 'auto';
+            document.getElementById('addBack').style.height = (document.getElementById('addBack').scrollHeight) + 'px';
+        } else {
+            alert('没有识别到文字，或者图片不够清晰哦~');
+        }
+    } catch (error) {
+        console.error(error);
+        alert('文字提取失败，请检查网络或重试');
+    } finally {
+        btn.textContent = originalText;
+        btn.disabled = false;
+        document.getElementById('loadingOverlay').style.display = 'none';
+    }
 }
 
 // --- 全屏看图与缩放逻辑 ---
@@ -608,7 +656,6 @@ function stopDrag() {
 // --- 核心算法 ---
 function calculateNextState(card, rating, isSimulate = false) {
   let c = { ...card };
-  let now = new Date();
   let addMinutes = 0;
   
   if (rating === RATING.AGAIN) {
@@ -618,21 +665,32 @@ function calculateNextState(card, rating, isSimulate = false) {
     if (c.state === STATE.NEW) {
       c.state = STATE.REVIEW;
       c.interval = 1; 
-      addMinutes = 1 * 24 * 60;
     } else {
       if (c.failedToday) {
         c.interval = Math.max(1, c.interval - 1);
       } else {
         c.interval = c.interval + 1;
       }
-      addMinutes = c.interval * 24 * 60;
     }
     c.failedToday = false; 
   }
 
   if(!isSimulate) {
-    now.setMinutes(now.getMinutes() + addMinutes);
-    c.due = now.getFullYear() + '-' + String(now.getMonth()+1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0') + ' ' + String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
+    if (addMinutes === 5) {
+        let now = new Date();
+        now.setMinutes(now.getMinutes() + 5);
+        c.due = now.getFullYear() + '-' + String(now.getMonth()+1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0') + ' ' + String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
+    } else {
+        let now = new Date();
+        now.setDate(now.getDate() + c.interval);
+        c.due = now.getFullYear() + '-' + String(now.getMonth()+1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0') + ' 00:00';
+    }
+  }
+
+  if (addMinutes === 5) {
+      addMinutes = 5;
+  } else {
+      addMinutes = c.interval * 24 * 60;
   }
 
   return { card: c, addMinutes: addMinutes };
@@ -900,6 +958,13 @@ function rate(rating) {
   
   nextCard.todayReviewed = getTodayDate();
 
+  // 记录日志，供后期统计
+  appData.stats.reviewLogs.push({
+      card_id: currentCard.id,
+      reviewed_at: getNowStr(),
+      rating: rating
+  });
+
   if (rating === RATING.GOOD) {
     nextCard.score = (nextCard.score || 0) + 0.5;
     nextCard.dailyCounted = true;
@@ -1041,9 +1106,10 @@ function showManual() {
     <div style="line-height: 1.8; color: #333; font-size: 14px; padding: 0 5px;">
       
       <h3 style="color: var(--primary); border-bottom: 2px solid #eee; padding-bottom: 5px;">一、 软件基础操作与数据</h3>
-      <p>1. <b>添加卡片：</b> 在“整理”页，输入正面文字。背面可以输入文字，也可以先选择画质（标准省空间/高画质更清晰），然后点击“拍摄或选择图片”。选好图片后，<b>系统会自动弹出裁剪框</b>，你可以框选自己需要的部分，点击“确认裁剪”后保存。</p>
-      <p>2. <b>整理卡片：</b> 在“整理”页的卡片库中，可以随时点击“换库”改变分类，或者长按/多选进行批量删除和换库。</p>
-      <p>3. <b>数据安全：</b> 软件数据完全保存在您手机本地。请务必定期去“设置”里点击“导出备份”保存为文件（可存微信/网盘），换手机时通过“导入备份”即可完美恢复。</p>
+      <p>1. <b>添加卡片：</b> 在“整理”页，输入正面文字。背面可以输入文字，也可以先选择画质，然后点击“拍摄或从相册选择”。选好图片后，<b>系统会自动弹出裁剪框</b>，你可以框选自己需要的部分，点击“确认裁剪”后保存。</p>
+      <p>2. <b>提取文字：</b> 选好图并裁剪后，可以点击“🔍 提取图片文字”，系统会尝试把图片里的字变成文本填到背面输入框里，你可以随意修改这些文字。</p>
+      <p>3. <b>整理卡片：</b> 在“整理”页的卡片库中，可以随时点击“换库”改变分类，或者长按/多选进行批量删除和换库。<b>新增了关键词搜索框，输入文字可快速过滤卡片。</b></p>
+      <p>4. <b>数据安全：</b> 软件数据完全保存在您手机本地。请务必定期去“设置”里点击“导出备份”保存为文件（可存微信/网盘），换手机时通过“导入备份”即可完美恢复。</p>
 
       <h3 style="color: var(--primary); border-bottom: 2px solid #eee; padding-bottom: 5px; margin-top: 20px;">二、 复习算法（两个按钮的奥秘）</h3>
       <ul>
@@ -1051,7 +1117,7 @@ function showManual() {
         <li><b>我认识（绿色）：</b> 如果是新卡，1天后复习；如果是老卡，间隔天数增加1天。</li>
         <li><b>惩罚机制：</b> 如果今天点过“不认识”，再点“我认识”时，下次复习间隔会 <b>减少 1 天</b>。</li>
       </ul>
-      <p><i>* 按钮上会自动显示根据上述规则计算出的下次复习时间。</i></p>
+      <p><i>* 按钮上会自动显示根据上述规则计算出的下次复习时间。（注意：所有按天计算的复习，都在次日凌晨 0 点准时刷新出现。）</i></p>
 
       <h3 style="color: var(--primary); border-bottom: 2px solid #eee; padding-bottom: 5px; margin-top: 20px;">三、 熟练度积分系统</h3>
       <p>每张卡初始 0 分：点“我认识”加 0.5 分，点“不认识”扣 0.25 分。</p>
@@ -1063,8 +1129,9 @@ function showManual() {
       </ul>
       <p><i>* 在熟练度详情页，可点击“调整”按钮，手动强行修改任意卡片的等级。</i></p>
 
-      <h3 style="color: var(--primary); border-bottom: 2px solid #eee; padding-bottom: 5px; margin-top: 20px;">四、 看图与缩放</h3>
-      <p>复习时、卡片库中或熟练度列表里，只要有图片，<b>点击图片即可全屏放大</b>。在放大界面支持双指缩放（手机）和拖拽。</p>
+      <h3 style="color: var(--primary); border-bottom: 2px solid #eee; padding-bottom: 5px; margin-top: 20px;">四、 看图、缩放与历史记录</h3>
+      <p>1. 只要有图片，<b>点击图片即可全屏放大</b>。在放大界面支持双指缩放（手机）和拖拽。</p>
+      <p>2. 点击首页的“已学天数”，可以查阅近 10 天新学的卡片以及复习过的历史记录。</p>
 
       <h3 style="color: var(--primary); border-bottom: 2px solid #eee; padding-bottom: 5px; margin-top: 20px;">五、 每日限额与打卡</h3>
       <p>1. 设置里的限额是铁律，达到了绝对不再吐出新卡。如果旧卡积压过多，新卡额度自动减半。</p>
@@ -1191,9 +1258,19 @@ function toggleSelectCard(id) {
 
 function renderCardList() {
   const filter = document.getElementById('listFilter').value;
+  const searchVal = document.getElementById('searchInput').value.trim().toLowerCase();
   const list = document.getElementById('cardListContainer');
+  
   let displayCards = [...appData.cards].reverse(); 
   if (filter !== '全部') displayCards = displayCards.filter(c => c.category === filter);
+  
+  // 关键词搜索过滤
+  if (searchVal) {
+      displayCards = displayCards.filter(c => 
+          (c.front && c.front.toLowerCase().includes(searchVal)) || 
+          (c.back && c.back.toLowerCase().includes(searchVal))
+      );
+  }
 
   const batchBar = document.getElementById('batchBar');
   if (manageMode && displayCards.length > 0) {
@@ -1205,7 +1282,7 @@ function renderCardList() {
   } else { batchBar.style.display = 'none'; }
 
   if (displayCards.length === 0) {
-    list.innerHTML = '<div style="text-align:center; color:#999; padding:20px;">这里空空如也</div>';
+    list.innerHTML = '<div style="text-align:center; color:#999; padding:20px;">没有找到符合条件的卡片</div>';
     return;
   }
   
@@ -1287,12 +1364,13 @@ function confirmBatchMoveCategory() {
 
 function showStatDetails(type) {
   let title = "";
-  let cards = [];
+  let html = "";
 
   if (type === 'new') {
     title = "今日待学习";
     const today = getTodayDate();
     let ds = appData.stats.dailyStats;
+    let cards = [];
     
     appData.settings.categories.forEach(cat => {
       let lim = appData.settings.limits[cat];
@@ -1306,11 +1384,24 @@ function showStatDetails(type) {
       cards.push(...dbNew);
     });
     if(cards.length === 0) title += " (今日新卡已完成)";
+    
+    html = cards.length === 0 
+      ? '<div style="text-align:center; padding:40px 0; color:#aaa;">空空如也~</div>' 
+      : cards.map(c => `
+        <div class="modal-card">
+          <div class="m-q">${c.front}</div>
+          <div class="m-a">${c.back || ''}</div>
+          ${c.backImage ? `<img src="${c.backImage}" style="max-height:100px; border-radius:6px; margin-top:5px; display:block; cursor:zoom-in;" onclick="openImage(this.src)">` : ''}
+          <div class="m-cat" style="margin-top:5px;">🏷️ ${c.category}</div>
+        </div>
+      `).join('');
+
   } else if (type === 'review') {
     title = "今日待复习";
     const today = getTodayDate();
     let ds = appData.stats.dailyStats;
     const nowStr = getNowStr();
+    let cards = [];
     
     appData.settings.categories.forEach(cat => {
       let lim = appData.settings.limits[cat];
@@ -1320,36 +1411,70 @@ function showStatDetails(type) {
       cards.push(...dbRev);
     });
     if(cards.length === 0) title += " (暂无复习卡)";
+
+    html = cards.length === 0 
+      ? '<div style="text-align:center; padding:40px 0; color:#aaa;">空空如也~</div>' 
+      : cards.map(c => `
+        <div class="modal-card">
+          <div class="m-q">${c.front}</div>
+          <div class="m-a">${c.back || ''}</div>
+          ${c.backImage ? `<img src="${c.backImage}" style="max-height:100px; border-radius:6px; margin-top:5px; display:block; cursor:zoom-in;" onclick="openImage(this.src)">` : ''}
+          <div class="m-cat" style="margin-top:5px;">🏷️ ${c.category}</div>
+        </div>
+      `).join('');
+
   } else if (type === 'days') {
-    title = "近10天打卡记录";
+    title = "近10天学习与复习记录";
     let dates = [];
     for(let i=0; i<10; i++) {
       let d = new Date(); d.setDate(d.getDate() - i);
       dates.push(d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'));
     }
-    let checkinDays = appData.stats.checkInDates.filter(d => dates.includes(d)).sort().reverse();
-    if(checkinDays.length === 0) {
-        title += " (暂无打卡)";
+
+    // 1. 获取近10天新学的卡片
+    let newCards = appData.cards.filter(c => c.firstLearnedAt && dates.includes(c.firstLearnedAt)).reverse();
+    
+    // 2. 获取近10天复习过的卡片（去重）
+    let reviewedCardIds = new Set();
+    (appData.stats.reviewLogs || []).forEach(log => {
+        if(dates.includes(log.reviewed_at.split(' ')[0])) {
+            reviewedCardIds.add(log.card_id);
+        }
+    });
+    let reviewCards = appData.cards.filter(c => reviewedCardIds.has(c.id));
+
+    // 拼接 HTML
+    if(newCards.length === 0 && reviewCards.length === 0) {
+        html = '<div style="text-align:center; padding:40px 0; color:#aaa;">空空如也~</div>';
     } else {
-        cards = checkinDays.map(d => ({ front: d, back: "打卡成功，太棒了！", category: "打卡记录", state: "CHECKIN" }));
+        if(newCards.length > 0) {
+            html += `<div class="group-header">📖 近10天新学卡片 (${newCards.length}张)</div>`;
+            html += newCards.map(c => `
+              <div class="modal-card" style="border-left-color: var(--good);">
+                <div class="m-q">${c.front}</div>
+                <div class="m-a">${c.back || ''}</div>
+                ${c.backImage ? `<img src="${c.backImage}" style="max-height:100px; border-radius:6px; margin-top:5px; display:block; cursor:zoom-in;" onclick="openImage(this.src)">` : ''}
+                <div class="m-cat" style="margin-top:5px;">🏷️ ${c.category} · 学于: ${c.firstLearnedAt}</div>
+              </div>
+            `).join('');
+        }
+        
+        if(reviewCards.length > 0) {
+            html += `<div class="group-header" style="margin-top:25px; border-left-color: #3498db; background:#eaf4fc;">🔄 近10天复习卡片 (${reviewCards.length}张)</div>`;
+            html += reviewCards.map(c => `
+              <div class="modal-card" style="border-left-color: #3498db;">
+                <div class="m-q">${c.front}</div>
+                <div class="m-a">${c.back || ''}</div>
+                ${c.backImage ? `<img src="${c.backImage}" style="max-height:100px; border-radius:6px; margin-top:5px; display:block; cursor:zoom-in;" onclick="openImage(this.src)">` : ''}
+                <div class="m-cat" style="margin-top:5px;">🏷️ ${c.category}</div>
+              </div>
+            `).join('');
+        }
     }
   }
 
-  const modalBody = document.getElementById('modalBody');
   document.getElementById('modalTitle').textContent = title;
-
-  if (cards.length === 0) {
-    modalBody.innerHTML = '<div style="text-align:center; padding:40px 0; color:#aaa;">空空如也~</div>';
-  } else {
-    modalBody.innerHTML = cards.map(c => `
-      <div class="modal-card">
-        <div class="m-q">${c.front}</div>
-        <div class="m-a">${c.back || ''}</div>
-        ${c.backImage ? `<img src="${c.backImage}" style="max-height:100px; border-radius:6px; margin-top:5px; display:block; cursor:zoom-in;" onclick="openImage(this.src)">` : ''}
-        <div class="m-cat" style="margin-top:5px;">🏷️ ${c.category} ${c.firstLearnedAt ? '· 首次学于: ' + c.firstLearnedAt : ''}</div>
-      </div>
-    `).join('');
-  }
+  document.getElementById('modalBody').innerHTML = html;
   document.getElementById('statModal').classList.add('active');
 }
 
